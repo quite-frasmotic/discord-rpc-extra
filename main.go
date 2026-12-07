@@ -30,6 +30,8 @@ const (
 	spotifyLinksKey         = "spotifylinks"
 	caaEnabledKey           = "caaenabled"
 	uguuEnabledKey          = "uguuenabled"
+	shareServiceURLKey      = "shareserviceurl"
+	shareServiceSecretKey   = "sharesecret"
 )
 
 const (
@@ -37,8 +39,6 @@ const (
 
 	// navidromeLogoURL is used as fallback large image when track artwork is unavailable.
 	navidromeLogoURL = "https://raw.githubusercontent.com/navidrome/website/refs/heads/master/assets/icons/logo.webp"
-
-	pauseIconURL = "https://raw.githubusercontent.com/navidrome/discord-rich-presence-plugin/800bfacfb8e85c33692373b10ddbd27388f262d2/assets/pause.png"
 )
 
 // Playback states from PlaybackReportRequest.State
@@ -152,9 +152,9 @@ func (p *discordPlugin) PlaybackReport(input scrobbler.PlaybackReportRequest) er
 	pdk.Log(pdk.LogDebug, fmt.Sprintf("PlaybackReport request: %s", formatRequest(input)))
 	switch input.State {
 	case statePlaying:
-		return p.handlePlayingOrPaused(input)
+		return p.handlePlaying(input)
 	case statePaused:
-		return p.handlePlayingOrPaused(input)
+		return p.handlePaused(input)
 	case stateStopped, stateExpired:
 		return p.handleStopped(input)
 	default:
@@ -168,9 +168,19 @@ func formatRequest(input scrobbler.PlaybackReportRequest) string {
 		input.PositionMs, input.PlaybackRate, input.PlayerName)
 }
 
-func (p *discordPlugin) handlePlayingOrPaused(input scrobbler.PlaybackReportRequest) error {
-	paused := input.State == statePaused
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("Setting presence for user %s, track: %s (paused=%v)", input.Username, input.Track.Title, paused))
+// handlePaused clears the activity but keeps the Discord connection, so resuming is quick.
+// Discord shows a counting timer on any activity without an end time, so a paused activity
+// can't be displayed without one.
+func (p *discordPlugin) handlePaused(input scrobbler.PlaybackReportRequest) error {
+	pdk.Log(pdk.LogInfo, fmt.Sprintf("Clearing presence for user %s (paused)", input.Username))
+	if err := rpc.clearActivity(input.Username); err != nil {
+		return fmt.Errorf("failed to clear activity: %w", err)
+	}
+	return nil
+}
+
+func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) error {
+	pdk.Log(pdk.LogInfo, fmt.Sprintf("Setting presence for user %s, track: %s", input.Username, input.Track.Title))
 
 	clientID, userToken, err := connectUser(input.Username)
 	if err != nil {
@@ -179,7 +189,7 @@ func (p *discordPlugin) handlePlayingOrPaused(input scrobbler.PlaybackReportRequ
 
 	activityName, statusDisplayType := resolveActivityName(input.Track)
 
-	spotifyURL, artistSearchURL := resolveSpotifyLinks(input.Track)
+	spotifyURL, artistSearchURL := resolveLinks(input.Track)
 
 	rate := input.PlaybackRate
 	if rate <= 0 {
@@ -198,12 +208,6 @@ func (p *discordPlugin) handlePlayingOrPaused(input scrobbler.PlaybackReportRequ
 		LargeImage: getImageURL(input.Username, input.Track),
 		LargeText:  input.Track.Album,
 		LargeURL:   spotifyURL,
-	}
-
-	if paused {
-		ts = activityTimestamps{Start: input.Timestamp * 1000}
-		assets.SmallImage = pauseIconURL
-		assets.SmallText = "Paused"
 	}
 
 	return rpc.sendActivity(clientID, input.Username, userToken, activity{
@@ -287,7 +291,13 @@ func resolveActivityName(track scrobbler.TrackInfo) (string, int) {
 	return "Navidrome", statusDisplayDetails
 }
 
-func resolveSpotifyLinks(track scrobbler.TrackInfo) (string, string) {
+// resolveLinks returns the (track/album URL, artist URL) for the activity. When the
+// share service is configured, every clickable part opens the same link: the service creates a
+// 24-hour Navidrome share on click and redirects to it. Otherwise the Spotify links apply.
+func resolveLinks(track scrobbler.TrackInfo) (string, string) {
+	if link := resolveShareLink(track); link != "" {
+		return link, link
+	}
 	spotifyLinksOption, _ := pdk.GetConfig(spotifyLinksKey)
 	if spotifyLinksOption != "true" {
 		return "", ""

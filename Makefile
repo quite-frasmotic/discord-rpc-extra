@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .PHONY: test build package clean
 
-PLUGIN_NAME := discord-rich-presence
+PLUGIN_NAME := discord-rpc-extra
 WASM_FILE := plugin.wasm
 TINYGO := $(shell command -v tinygo 2> /dev/null)
 

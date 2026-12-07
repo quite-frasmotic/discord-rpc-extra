@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/navidrome/navidrome/refs/heads/master/plugins/manifest-schema.json",
-  "name": "Discord Rich Presence",
+  "name": "Discord RPC Extra",
   "author": "Navidrome Team",
   "version": "2.0.0",
   "description": "Discord Rich Presence integration for Navidrome",
@@ -79,10 +79,21 @@
           "title": "Upload artwork to uguu.se (enable if Navidrome is not publicly accessible)",
           "default": false
         },
+        "shareserviceurl": {
+          "type": "string",
+          "title": "Share Service URL",
+          "description": "Base URL of the discord-rpc-sharing service (see share-service/README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity creates a 24-hour Navidrome share for the track and opens it. Takes priority over Spotify links.",
+          "format": "uri"
+        },
+        "sharesecret": {
+          "type": "string",
+          "title": "Share Service Secret",
+          "description": "Shared secret used to sign links. Must match SHARE_SECRET of the discord-rpc-sharing service."
+        },
         "spotifylinks": {
           "type": "boolean",
           "title": "Enable Spotify link-through",
-          "description": "When enabled, clicking the track title or album art in Discord opens the corresponding Spotify page",
+          "description": "When enabled, clicking the track title or album art in Discord opens the corresponding Spotify page. Ignored when a Share Service URL is set.",
           "default": false
         },
         "users": {
@@ -156,6 +167,17 @@
         {
           "type": "Control",
           "scope": "#/properties/spotifylinks"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/shareserviceurl"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/sharesecret",
+          "options": {
+            "format": "password"
+          }
         },
         {
           "type": "Control",

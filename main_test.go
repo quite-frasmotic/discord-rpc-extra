@@ -141,6 +141,7 @@ var _ = Describe("discordPlugin", func() {
 			pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
+			pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 		}
 
@@ -220,23 +221,19 @@ var _ = Describe("discordPlugin", func() {
 		})
 
 		Context("paused state", func() {
-			It("sends activity with frozen timestamps and pause icon overlay", func() {
-				setupConfigMocks()
-				setupConnectMocks()
-				setupImageMocks()
-
-				var sentPayload string
+			It("clears the activity but keeps the connection", func() {
+				var sent []string
 				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
+					sent = append(sent, args.Get(1).(string))
 				}).Return(nil)
 
 				err := plugin.PlaybackReport(baseRequest("paused"))
 				Expect(err).ToNot(HaveOccurred())
 
-				Expect(sentPayload).To(ContainSubstring(`"small_text":"Paused"`))
-				Expect(sentPayload).ToNot(ContainSubstring(`"end":`))
-				// Paused start = Timestamp * 1000 = 1714600000000
-				Expect(sentPayload).To(ContainSubstring(`"start":1714600000000`))
+				Expect(sent).To(HaveLen(1))
+				Expect(sent[0]).To(ContainSubstring(`"op":3`))
+				Expect(sent[0]).To(ContainSubstring(`"activities":null`))
+				host.WebSocketMock.AssertNotCalled(GinkgoT(), "CloseConnection", mock.Anything, mock.Anything, mock.Anything)
 			})
 		})
 
@@ -250,6 +247,34 @@ var _ = Describe("discordPlugin", func() {
 
 				err := plugin.PlaybackReport(baseRequest("stopped"))
 				Expect(err).ToNot(HaveOccurred())
+			})
+		})
+
+		Context("share service links", func() {
+			It("points every clickable part at the signed discord-rpc-sharing link", func() {
+				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
+				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
+				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://share.example.com/", true)
+				pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("s3cret", true)
+
+				setupConnectMocks()
+				setupImageMocks()
+
+				var sentPayload string
+				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
+					sentPayload = args.Get(1).(string)
+				}).Return(nil)
+
+				Expect(plugin.PlaybackReport(baseRequest("playing"))).To(Succeed())
+
+				link := "https://share.example.com/t/track1?sig=" + shareSignature("s3cret", "track1")
+				Expect(sentPayload).To(ContainSubstring(`"details_url":"` + link + `"`))
+				Expect(sentPayload).To(ContainSubstring(`"state_url":"` + link + `"`))
+				Expect(sentPayload).To(ContainSubstring(`"large_url":"` + link + `"`))
+				Expect(sentPayload).ToNot(ContainSubstring("spotify"))
 			})
 		})
 
@@ -273,6 +298,7 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return(configValue, configExists)
+				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 
 				setupConnectMocks()
@@ -303,6 +329,7 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return("Custom", true)
 				pdk.PDKMock.On("GetConfig", activityNameTemplateKey).Return(template, templateExists)
+				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 
 				setupConnectMocks()

@@ -1,4 +1,4 @@
-module discord-rich-presence
+module discord-rpc-extra
 
 go 1.25.0
 

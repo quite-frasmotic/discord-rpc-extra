@@ -1,0 +1,13 @@
+services:
+  discord-rpc-sharing:
+    container_name: discord-rpc-sharing
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      NAVIDROME_URL: http://navidrome:4533          # as seen from this container
+      NAVIDROME_PUBLIC_URL: https://music.example.com
+      NAVIDROME_USER: discord-rpc-sharing
+      NAVIDROME_PASSWORD: change-me
+      SHARE_SECRET: change-me-to-a-long-random-string

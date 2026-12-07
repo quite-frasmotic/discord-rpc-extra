@@ -1,4 +1,4 @@
-# Discord Rich Presence Plugin for Navidrome
+# Discord RPC Extra
 
 [![Build](https://github.com/navidrome/discord-rich-presence-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/navidrome/discord-rich-presence-plugin/actions/workflows/build.yml)
 [![Latest](https://img.shields.io/github/v/release/navidrome/discord-rich-presence-plugin)](https://github.com/navidrome/discord-rich-presence-plugin/releases/latest/download/discord-rich-presence.ndp)
@@ -18,6 +18,7 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 - Shows currently playing track with title, artist, and album art
 - Pause state with pause icon overlay and "paused for" elapsed timer
 - Playback rate-aware timestamps (correct elapsed/remaining for audiobooks at 2x, etc.)
+- Optional share link-through: clicking the artwork, title or artist creates a 24-hour Navidrome share for the track and opens it (needs the bundled [discord-rpc-sharing](share-service/README.md))
 - Clickable track title and artist name link to Spotify (direct track link via [ListenBrainz](https://listenbrainz.org), falls back to Spotify search)
 - Clickable album art links to the Spotify track page
 - Customizable activity name: "Navidrome" is default, but can be configured to display track title, artist, or album
@@ -33,7 +34,7 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 ## Installation
 
 ### Step 1: Download and Install the Plugin
-1. Download the `discord-rich-presence.ndp` file from the [releases page](https://github.com/navidrome/discord-rich-presence-plugin/releases)
+1. Download the `discord-rpc-extra.ndp` file from the [releases page](https://github.com/navidrome/discord-rich-presence-plugin/releases)
 2. Copy it to your Navidrome plugins folder. Default location: `<navidrome-data-directory>/plugins/`
 
 ### Step 2: Create a Discord Application
@@ -47,7 +48,7 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 We don't provide instructions for obtaining the token as it may violate Discord's policies. You can find guides online by searching for "how to get Discord user token".
 
 ### Step 4: Configure the Plugin
-1. Open Navidrome and go to **Settings > Plugins > Discord Rich Presence**
+1. Open Navidrome and go to **Settings > Plugins > Discord RPC Extra**
 2. Fill in the configuration:
    - **Client ID**: Your Discord Application ID from Step 2
     - **Activity Name Display**: Choose what to show as the activity name (Default, Track, Album, Artist)
@@ -114,7 +115,7 @@ For album artwork to display in Discord, Discord needs to be able to access the 
 
 ## Configuration
 
-Access the plugin configuration in Navidrome: **Settings > Plugins > Discord Rich Presence**
+Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC Extra**
 
 <img alt="Plugin configuration panel showing all available settings" src="https://raw.githubusercontent.com/navidrome/discord-rich-presence-plugin/master/.github/ss-config.webp">
 
@@ -155,6 +156,11 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord Ric
 - **When to enable**: Your Navidrome instance is NOT publicly accessible from the internet
 - **What it does**: Automatically uploads album artwork to uguu.se (temporary hosting) so Discord can display it
 - **When to disable**: Your Navidrome is publicly accessible and you've set `ND_BASEURL`
+
+#### Share Service URL / Secret
+
+- **What it does**: When both are set, clicking the artwork, track title or artist in Discord opens a Navidrome share of that track that expires after 24 hours. This replaces the Spotify links.
+- **How it works**: The plugin links to the [discord-rpc-sharing](share-service/README.md) with a signed URL; the service creates the share when the link is opened and redirects to it. Navidrome needs `ND_ENABLESHARING=true`. The plugin itself makes no requests to the service.
 
 #### Enable Spotify Link-through
 - **Default**: Disabled
