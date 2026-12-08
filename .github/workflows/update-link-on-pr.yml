@@ -14,7 +14,7 @@ jobs:
         steps:
             - name: Get PR number
               id: pr
-              uses: actions/github-script@v7
+              uses: actions/github-script@v9
               with:
                   script: |
                       const pulls = await github.rest.pulls.list({
@@ -29,10 +29,10 @@ jobs:
 
             - name: Add download link comment
               if: steps.pr.outputs.number
-              uses: marocchino/sticky-pull-request-comment@v2
+              uses: marocchino/sticky-pull-request-comment@v3
               with:
                   number: ${{ steps.pr.outputs.number }}
                   message: |
-                      Download the plugin for this PR: [discord-rich-presence.zip](https://nightly.link/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/discord-rich-presence.zip)
+                      Download the plugin for this PR: [discord-rpc-extra.zip](https://nightly.link/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/discord-rpc-extra.zip)
 
                       Built from ${{ github.event.workflow_run.head_sha }} on ${{ github.event.workflow_run.updated_at }}

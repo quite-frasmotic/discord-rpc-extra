@@ -40,7 +40,7 @@ jobs:
                   echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
             - name: Check out code
-              uses: actions/checkout@v5
+              uses: actions/checkout@v7
 
             - name: Check tag does not already exist
               run: |
@@ -50,7 +50,7 @@ jobs:
                   fi
 
             - name: Set up Go
-              uses: actions/setup-go@v5
+              uses: actions/setup-go@v7
               with:
                   go-version-file: go.mod
 
@@ -80,10 +80,10 @@ jobs:
               run: make package
 
             - name: Create release
-              uses: softprops/action-gh-release@v2
+              uses: softprops/action-gh-release@v3
               with:
                   tag_name: v${{ env.VERSION }}
                   draft: true
                   prerelease: ${{ inputs.beta != '' && inputs.beta != '0' }}
-                  files: discord-rich-presence.ndp
+                  files: discord-rpc-extra.ndp
                   generate_release_notes: true
