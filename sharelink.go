@@ -64,12 +64,26 @@ func resolveButtons(username string, now int64, track scrobbler.TrackInfo) (labe
 	}
 	secret, _ := pdk.GetConfig(shareServiceSecretKey)
 	if option, _ := pdk.GetConfig(playButtonKey); option != "false" {
-		add(playButtonLabel, shareLinkURL(baseURL, secret, track.ID, now+linkTTL))
+		add(resolvePlayButtonLabel(), shareLinkURL(baseURL, secret, track.ID, now+linkTTL))
 	}
 	if option, _ := pdk.GetConfig(listenAlongKey); option == "true" {
 		add(listenButtonLabel, listenLinkURL(baseURL, secret, username, now+linkTTL))
 	}
 	return labels, urls
+}
+
+// resolvePlayButtonLabel returns the play button's text from the configuration, or the default when
+// none is set. Longer text is cut to what Discord accepts.
+func resolvePlayButtonLabel() string {
+	label, _ := pdk.GetConfig(playButtonLabelKey)
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return playButtonLabel
+	}
+	if runes := []rune(label); len(runes) > maxButtonLabelLength {
+		label = strings.TrimSpace(string(runes[:maxButtonLabelLength-1])) + "…"
+	}
+	return label
 }
 
 // resolveShareLink returns the link to the track's song page from plugin configuration, valid for

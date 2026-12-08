@@ -263,6 +263,7 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://share.example.com/", true)
 				pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("s3cret", true)
 				pdk.PDKMock.On("GetConfig", playButtonKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", playButtonLabelKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", listenAlongKey).Return("", false)
 
 				setupConnectMocks()
@@ -287,20 +288,25 @@ var _ = Describe("discordPlugin", func() {
 		})
 
 		DescribeTable("activity buttons",
-			func(play, listen string, expected []string) {
+			func(play, listen, label string, expected []string) {
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://share.example.com", true)
 				pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("s3cret", true)
 				pdk.PDKMock.On("GetConfig", playButtonKey).Return(play, play != "")
+				pdk.PDKMock.On("GetConfig", playButtonLabelKey).Return(label, label != "")
 				pdk.PDKMock.On("GetConfig", listenAlongKey).Return(listen, listen != "")
 
 				labels, urls := resolveButtons("testuser", 1000, baseRequest("playing").Track)
 				Expect(labels).To(Equal(expected))
 				Expect(urls).To(HaveLen(len(expected)))
 			},
-			Entry("play button only by default", "", "", []string{"Play on Navidrome"}),
-			Entry("both", "true", "true", []string{"Play on Navidrome", "Listen Along"}),
-			Entry("listen along only", "false", "true", []string{"Listen Along"}),
-			Entry("none", "false", "false", nil),
+			Entry("play button only by default", "", "", "", []string{"Play on Navidrome"}),
+			Entry("both", "true", "true", "", []string{"Play on Navidrome", "Listen along"}),
+			Entry("listen along only", "false", "true", "", []string{"Listen along"}),
+			Entry("none", "false", "false", "", nil),
+			Entry("custom play button text", "", "true", "  Hear it on my server ", []string{"Hear it on my server", "Listen along"}),
+			Entry("blank play button text", "", "", "   ", []string{"Play on Navidrome"}),
+			// Discord allows 32 characters.
+			Entry("long play button text", "", "", strings.Repeat("ab", 20), []string{strings.Repeat("ab", 15) + "a…"}),
 		)
 
 		// Same value as TestListenSignatureKnownAnswer in the share service: both sides must agree.

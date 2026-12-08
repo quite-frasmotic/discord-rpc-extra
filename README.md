@@ -23,7 +23,7 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 - Clickable album art links to the Spotify track page
 - Customizable activity name: "Navidrome" is default, but can be configured to display track title, artist, or album
 - Choice of track title or artist as the member list text
-- Optional "Play on Navidrome" button that opens the share link, and "Listen Along" button to a page that plays in sync with you (both need the share service)
+- Optional "Play on Navidrome" button (its text can be changed) that opens the share link, and "Listen along" button to a page that plays in sync with you (both need the share service)
 - Displays playback progress with start/end timestamps
 - Automatic presence clearing when playback stops
 - Multi-user support with individual Discord tokens
@@ -168,9 +168,9 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC
 - **What it does**: When both are set, clicking the artwork, track title or artist in Discord opens a song page for that track, served by the share service and valid for 24 hours. This replaces the Spotify links.
 - **How it works**: The plugin links to [discord-rpc-sharing](share-service/README.md) with signed URLs that expire after 24 hours; the service plays the track from Navidrome. The plugin itself makes no requests to the service.
 
-#### Play on Navidrome / Listen Along buttons
-- **Play on Navidrome** (on by default): opens the same song page as clicking the activity
-- **Listen Along** (off by default): opens a page that plays your current song from the same position and follows song changes and pauses. Anyone who can see your activity can listen. Links work for 24 hours, so turning this off does not revoke links already sent until they expire.
+#### Play on Navidrome / Listen along buttons
+- **Play on Navidrome** (on by default): opens the same song page as clicking the activity. **Play button text** changes what it says (up to 32 characters, Discord's limit).
+- **Listen along** (off by default): opens a page that plays your current song from the same position and follows song changes and pauses. Anyone who can see your activity can listen. Links work for 24 hours, so turning this off does not revoke links already sent until they expire.
 
 #### Enable Spotify Link-through
 - **Default**: Disabled

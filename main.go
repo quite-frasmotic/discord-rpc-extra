@@ -29,6 +29,7 @@ const (
 	activityNameTemplateKey = "activitynametemplate"
 	memberListKey           = "memberlist"
 	playButtonKey           = "playbutton"
+	playButtonLabelKey      = "playbuttonlabel"
 	listenAlongKey          = "listenalong"
 	spotifyLinksKey         = "spotifylinks"
 	caaEnabledKey           = "caaenabled"
@@ -61,10 +62,12 @@ const (
 	activityNameCustom  = "Custom"
 )
 
-// Activity button labels.
+// Activity button labels. The play button's can be changed in the configuration; Discord allows
+// labels of up to maxButtonLabelLength characters.
 const (
-	playButtonLabel   = "Play on Navidrome"
-	listenButtonLabel = "Listen Along"
+	playButtonLabel      = "Play on Navidrome"
+	listenButtonLabel    = "Listen along"
+	maxButtonLabelLength = 32
 )
 
 // userToken represents a user-token mapping from the config

@@ -7,12 +7,12 @@ import (
 )
 
 // The song page (song.go) and the listen along page (listen.go) share their look, the visualiser,
-// the progress line with vibe mode and volume, and the footer. Song details come from tags, so the
+// the progress line with oooo mode and volume, and the footer. Song details come from tags, so the
 // scripts only ever insert them as text.
 
 // The pages, ready to serve.
 var (
-	listenPage = buildPage("Listen along", "Connecting", 45, listenStyle, listenBody, listenScript)
+	listenPage = buildPage("Listen along", "Connecting", 49, listenStyle, listenBody, listenScript)
 	songPage   = buildPage("Song", "Loading", 58, songStyle, songBody, songScript)
 )
 
@@ -36,7 +36,7 @@ func buildPage(title, state string, bar int, style, body, script string) string 
 <pre id="vis" role="button" tabindex="0" aria-expanded="false"></pre>
 <button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
 </div>
-<div class="timeline"><button id="vibe" class="inline" aria-pressed="false">vibe mode</button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
+<div class="timeline"><button id="vibe" class="inline" aria-label="oooo mode" aria-pressed="false"><span class="oooo">oooo</span> mode <span class="switch">off</span></button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
 ` + body + `<footer>
 <p class="love">made by morgan with love &lt;3</p>
 <p id="expires" class="expires"></p>
@@ -76,7 +76,13 @@ h1, #artist, .state { text-align: center; }
 /* The progress line sits midway between the visualiser and the buttons. */
 .timeline { margin: 1.25rem 0; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
 .inline { border: none; padding: 0; white-space: pre; }
-#quieter, #louder, #join, #toggle, #play, body.vibe #vibe { color: var(--accent); }
+#quieter, #louder, #join, #toggle, #play, #vibe .switch { color: var(--accent); }
+/* Wide enough for "pause", so switching between play and pause does not move the buttons. */
+#toggle, #play { box-sizing: content-box; width: 5ch; }
+#vibe .oooo { font-style: italic; }
+/* Turning oooo mode on lights the letters up one after another (each has its own delay). */
+#vibe.wave span span { animation: light .6s ease-in-out; }
+@keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(3, 248, 7, .7); } }
 .arrow { border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
@@ -132,7 +138,7 @@ function clockText(seconds) {
 // or null while there is no song.
 let timeline = () => null;
 
-// The progress bar. With the vibe mode switch on its left and the volume on its right, the line
+// The progress bar. With the oooo mode switch on its left and the volume on its right, the line
 // has a fixed width of BAR characters.
 function progress() {
   const t = timeline();
@@ -205,14 +211,15 @@ const punch = level => Math.min(1, Math.max(0, (level - 0.3) / 0.6));
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
 const render = grid => grid.map(row => row.join("")).join("\n");
 
+// Each style returns a grid of characters, ROWS by COLS.
+
 // Bars: one column per band.
 function bars() {
   const levels = bands(COLS).map(level => level * ROWS);
-  const lines = [];
-  for (let row = ROWS - 1; row >= 0; row--) {
-    lines.push(levels.map(l => l > row + 0.5 ? "|" : l > row ? ":" : row === 0 ? "." : " ").join(""));
-  }
-  return lines.join("\n");
+  return Array.from({ length: ROWS }, (_, y) => {
+    const row = ROWS - 1 - y;
+    return levels.map(l => l > row + 0.5 ? "|" : l > row ? ":" : row === 0 ? "." : " ");
+  });
 }
 
 // Tunnel: frames receding towards a vanishing point. Each frame is sized by the band for its depth,
@@ -241,15 +248,16 @@ function tunnel(dt) {
     for (let y = y0 + 1; y < y1; y++) { put(x0, y, SIDE[weight]); put(x1, y, SIDE[weight]); }
     for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) put(x, y, CORNER[weight]);
   }
-  return render(grid);
+  return grid;
 }
 
-// Cosmos: a grid of points of different sizes forming a galaxy, a nebula, a ring nebula and stars.
+// Cosmos: a grid of points of different sizes forming a galaxy, a nebula, a pulsar and stars.
 // The galaxy grows with the bass and winds its arms tighter with the low mids, the nebula swells
-// and churns with the mids, the ring widens with the upper mids and the stars twinkle with the
-// treble. Every song gets its own sky.
+// and churns with the mids, and the stars twinkle with the treble. The pulsar's accretion disk
+// turns slowly, while its beams sweep around its axis and grow longer and brighter with the upper
+// mids, where most of a voice is. Every song gets its own sky.
 const POINTS = " .:+*oO@";
-let spin = 0, churn = 0, sky = null;
+let spin = 0, churn = 0, sweep = 0, orbit = 0, sky = null;
 const calm = new Array(8).fill(0); // each band's recent average, to pick out beats
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -276,7 +284,13 @@ function newSky(key) {
       x: spots[1] + between(-1.5, 1.5), y: between(-2.5, 2.5), size: between(3, 4.6), stretch: between(0.45, 0.85),
       f: [between(0.7, 1.4), between(0.7, 1.4), between(0.7, 1.4)], phase: between(0, 6.3), ...turned(-1.2, 1.2),
     },
-    ring: { x: spots[2] + between(-1.5, 1.5), y: between(-2.5, 2.5), size: between(1.2, 1.9), squash: between(0.75, 1.3) },
+    // The pulsar's spin axis leans by tilt across the screen and towards us by asin(flat), which is
+    // also how flat its disk looks. Its beams turn around the axis at an angle of cone.
+    pulsar: {
+      x: spots[2] + between(-1, 1), y: between(-0.6, 0.6), disk: between(2.9, 3.6), flat: between(0.38, 0.55),
+      tilt: between(-0.4, 0.4), clumps: 2 + Math.floor(random() * 3), turn: random() < 0.5 ? -1 : 1,
+      cone: between(0.2, 0.42), speed: between(2.2, 3.6), beam: between(5, 6.2), width: between(0.18, 0.26),
+    },
   };
   sky.stars = Array.from({ length: 28 + Math.floor(random() * 16) }, (_, i) => ({
     x: Math.floor(random() * COLS), y: Math.floor(random() * ROWS), size: between(0.3, 1), band: 5 + i % 3, phase: random() * 7,
@@ -292,11 +306,21 @@ function cosmos(dt) {
     return Math.min(1, punch(level) + beat);
   });
   const bass = Math.max(l[0], l[1]), low = l[2], mid = (l[3] + l[4]) / 2, high = l[5];
-  const { galaxy: G, nebula: N, ring: R } = sky;
+  const { galaxy: G, nebula: N, pulsar: P } = sky;
   spin += dt * (0.2 + 1.5 * bass);
   churn += dt * (0.2 + 1.6 * mid);
+  sweep += dt * P.speed * (0.6 + 0.8 * high);
+  orbit += dt * (0.25 + 0.35 * high);
   const radius = G.size * (0.65 + 0.7 * bass), wind = G.wind + 3.5 * low;
-  const cloud = N.size * (0.6 + 0.8 * mid), ring = R.size * (0.7 + 1.1 * high);
+  const cloud = N.size * (0.6 + 0.8 * mid);
+  // Where the pulsar's beam points on the screen: (bx, by), reach em long. Once a turn it swings
+  // nearest to us, and the star flashes.
+  const ci = Math.sqrt(1 - P.flat * P.flat), ct = Math.cos(P.tilt), st = Math.sin(P.tilt);
+  const along = Math.cos(P.cone) * ci - Math.sin(P.cone) * Math.sin(sweep) * P.flat, across = Math.sin(P.cone) * Math.cos(sweep);
+  const seen = Math.hypot(along, across);
+  const bx = (along * st + across * ct) / seen, by = (across * st - along * ct) / seen;
+  const reach = P.beam * (0.5 + 0.8 * high) * seen, shine = 0.35 + 0.95 * high;
+  const flash = Math.pow(Math.max(0, Math.sin(sweep)), 8) * (0.3 + 0.7 * high);
   const grid = blank();
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
@@ -314,9 +338,24 @@ function cosmos(dt) {
       const swirl = Math.sin(nx * 2.6 * N.f[0] + ny * 1.3 + churn + N.phase) * Math.cos(ny * 3.1 * N.f[1] - nx * 0.9 - 0.6 * churn)
         + 0.6 * Math.sin((nx - ny) * 4.2 * N.f[2] + 1.4 * churn);
       light += Math.exp(-0.8 * (nx * nx + ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.35 + 0.9 * mid);
-      // Ring nebula around a small star.
-      const d = Math.hypot(X - R.x, (Y - R.y) / R.squash);
-      light += (Math.exp(-Math.pow((d - ring) / 0.45, 2)) + 0.8 * Math.exp(-4 * d * d)) * (0.3 + 0.9 * high);
+      // Pulsar: a star in a soft glow, its accretion disk, and a beam out of each pole.
+      const px = X - P.x, py = Y - P.y, d = Math.hypot(px, py);
+      light += 1.4 * Math.exp(-6 * d * d) + 0.25 * Math.exp(-0.8 * d * d) * (0.5 + 0.5 * high + flash);
+      // The disk, in its own plane: brightest near its inner edge, with clumps going round, and
+      // brighter on the side coming towards us.
+      const du = px * ct + py * st, dv = (py * ct - px * st) / P.flat;
+      const rho = Math.hypot(du, dv) / P.disk;
+      if (rho > 0.25 && rho < 1) {
+        const around = Math.atan2(dv, du);
+        const band = 1.3 * Math.min(1, (rho - 0.25) / 0.15) * Math.pow(1 - rho, 0.6);
+        const clumps = 1 + 0.5 * Math.cos(P.clumps * around - P.turn * (P.clumps * orbit - 2.5 * Math.log(rho)));
+        light += band * clumps * (1 + 0.3 * P.turn * Math.cos(around)) * (0.45 + 0.3 * high);
+      }
+      const out = Math.abs(px * bx + py * by), off = Math.abs(px * by - py * bx);
+      if (out < reach) {
+        const width = P.width * (1 + 0.2 * out);
+        light += Math.exp(-Math.pow(off / width, 2)) * Math.pow(1 - out / reach, 0.6) * shine * (1 + flash);
+      }
       light += (grain(x, y) - 0.5) * 0.1;
       grid[y][x] = POINTS[Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))))];
     }
@@ -326,7 +365,7 @@ function cosmos(dt) {
     const glow = star.size * (0.25 + 1.4 * l[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
     grid[star.y][star.x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
   }
-  return render(grid);
+  return grid;
 }
 
 const STYLES = { bars, tunnel, cosmos };
@@ -337,17 +376,96 @@ try {
   if (saved >= 0) style = saved;
 } catch (e) {}
 
+// The big bang. When the music starts, a flash with rays bursts from the middle and falls back into
+// itself, then a wave sweeps out to the edges and leaves the visualiser behind it. When the music
+// stops, the wave runs back in, without the flash, and only a speck is left.
+const FLASH = 0.55, SWEEP = 1.1, BORN = FLASH + SWEEP; // seconds
+let awake = () => false; // whether the music is on: each page says
+let birth = 0;           // seconds into the big bang: 0 before it, BORN once it is over
+let rays = [], seed = 0;
+let frame = 0;
+
+function bang() {
+  const n = 14 + Math.floor(Math.random() * 6);
+  rays = Array.from({ length: n }, (_, i) => ({ angle: (i + 0.2 + 0.6 * Math.random()) / n * 2 * Math.PI, length: 6 + 8 * Math.random() }));
+  seed = Math.random() * 100;
+}
+
+function grow(elapsed) {
+  const on = awake();
+  if (still) {
+    birth = on ? BORN : 0;
+  } else if (on) {
+    if (birth === 0) bang();
+    birth = Math.min(BORN, birth + elapsed);
+  } else if (birth > 0 && birth < FLASH) {
+    birth += elapsed; // a flash already going falls back into itself, but no wave follows
+    if (birth >= FLASH) birth = 0;
+  } else if (birth > 0) {
+    birth -= elapsed;
+    if (birth <= FLASH) birth = 0;
+  }
+}
+
+// The character for a ray going out at angle a (in em, y down).
+function rayLine(a) {
+  const slope = Math.abs(Math.atan(Math.tan(a)));
+  return slope < 0.4 ? "-" : slope > 1.2 ? "|" : Math.tan(a) > 0 ? "\\" : "/";
+}
+
+// universe covers the visualiser's grid with the big bang, as far as it has got.
+function universe(grid) {
+  if (birth >= BORN) return grid;
+  const out = blank(), cx = (COLS - 1) / 2, cy = (ROWS - 1) / 2;
+  if (birth <= 0) {
+    out[cy][cx] = ".";
+    return out;
+  }
+  const flashing = birth < FLASH, e = birth / FLASH;
+  // The flash bursts out over its first third, then falls back in, faster and faster.
+  const size = !flashing ? 0 : e < 0.3 ? 1 - Math.pow(1 - e / 0.3, 3) : 1 - Math.pow((e - 0.3) / 0.7, 2);
+  const s = flashing ? 0 : (birth - FLASH) / SWEEP;
+  const front = (Math.hypot(cx * 0.6, cy * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const X = (x - cx) * 0.6, Y = (y - cy) * 1.1, d = Math.hypot(X, Y);
+      if (flashing) {
+        const core = 1.6 * Math.exp(-Math.pow(d / (0.35 + 2.4 * size), 2)) * (0.6 + 0.4 * size);
+        let ray = 0;
+        for (const r of rays) {
+          const reach = r.length * size, toward = X * Math.cos(r.angle) + Y * Math.sin(r.angle);
+          if (toward <= 0 || d >= reach) continue;
+          const off = Math.abs(Y * Math.cos(r.angle) - X * Math.sin(r.angle));
+          ray = Math.max(ray, Math.exp(-Math.pow(off / (0.24 + 0.03 * d), 2)) * Math.pow(1 - d / reach, 0.5));
+        }
+        if (ray > 0.35 && ray > core) out[y][x] = rayLine(Math.atan2(Y, X));
+        else out[y][x] = POINTS[Math.min(POINTS.length - 1, Math.round(Math.max(core, ray * 0.6) * (POINTS.length - 1)))];
+      } else {
+        // The wave: a band of stars and dust, fading as it spreads out, with the visualiser behind it.
+        const wave = Math.exp(-Math.pow((d - front) / 0.7, 2)) * (1 - 0.6 * s) * (0.25 + 0.85 * grain(x + seed, y - seed));
+        if (wave > 0.2) out[y][x] = POINTS[Math.min(POINTS.length - 1, Math.round(wave * (POINTS.length - 1)))];
+        else if (d < front) out[y][x] = grid[y][x];
+      }
+    }
+  }
+  return out;
+}
+
 function draw() {
   const now = performance.now();
+  // Clamped, because background tabs run timers rarely and the scene should not leap ahead.
+  const elapsed = Math.min(0.1, (now - lastDraw) / 1000);
+  lastDraw = now;
   live = !!analyser && !audio.paused;
   if (live) analyser.getByteFrequencyData(bins);
-  // Motion only while playing, and not for visitors who prefer less of it. Clamped, because
-  // background tabs run timers rarely and the scene should not leap ahead.
-  const dt = live && !still ? Math.min(0.1, (now - lastDraw) / 1000) : 0;
-  lastDraw = now;
+  // Motion only while playing, and not for visitors who prefer less of it.
+  const dt = live && !still ? elapsed : 0;
   clock += dt;
-  vis.textContent = STYLES[NAMES[style]](dt);
+  grow(elapsed);
+  vis.textContent = render(universe(STYLES[NAMES[style]](dt)));
   $("progress").textContent = progress();
+  // The big bang is quick, so it gets every frame the screen can show.
+  if (birth > 0 && birth < BORN && !frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
 }
 
 function labelVisualiser() {
@@ -405,9 +523,10 @@ $("quieter").addEventListener("click", () => changeVolume(-0.1));
 $("louder").addEventListener("click", () => changeVolume(0.1));
 applyVolume();
 
-// Vibe mode: a black page, dimmed text and buttons, a bigger visualiser, and a soft glow of the
-// accent colour drifting at the pace of a lava lamp. The glow slows down and fades out whenever the
-// music stops (nothing playing, paused or buffering) and when vibe mode is turned off.
+// oooo mode ("vibe" in the code): a black page, dimmed text and buttons, a bigger visualiser, and
+// a soft glow of the accent colour drifting at the pace of a lava lamp. The glow slows down and
+// fades out whenever the music stops (nothing playing, paused or buffering) and when the mode is
+// turned off.
 const blobs = [...document.querySelectorAll("#glow span")].map((element, i) => {
   const size = [70, 60, 55][i]; // vmax
   element.style.width = element.style.height = size + "vmax";
@@ -456,13 +575,36 @@ function startGlow() {
   requestAnimationFrame(glowFrame);
 }
 
-function setVibe(on) {
+// The switch reads "oooo mode on" or "oooo mode off", one element per letter so that turning it on
+// can light them up one after another. "on " keeps the progress line the same length as "off".
+function labelVibe(on) {
+  let i = 0;
+  const letters = (text, className) => {
+    const part = document.createElement("span");
+    if (className) part.className = className;
+    for (const ch of text) {
+      const letter = document.createElement("span");
+      letter.textContent = ch;
+      letter.style.animationDelay = i++ * 45 + "ms";
+      part.append(letter);
+    }
+    return part;
+  };
+  $("vibe").replaceChildren(letters("oooo", "oooo"), letters(" mode "), letters(on ? "on " : "off", "switch"));
+}
+
+function setVibe(on, wave) {
   document.body.classList.toggle("vibe", on);
   $("vibe").setAttribute("aria-pressed", on);
+  $("vibe").classList.toggle("wave", !!wave && !still);
+  labelVibe(on);
   try { localStorage.setItem("vibe", on ? "on" : ""); } catch (e) {}
   startGlow();
 }
-$("vibe").addEventListener("click", () => setVibe(!document.body.classList.contains("vibe")));
+$("vibe").addEventListener("click", () => {
+  const on = !document.body.classList.contains("vibe");
+  setVibe(on, on);
+});
 audio.addEventListener("playing", startGlow);
 try { if (localStorage.getItem("vibe")) setVibe(true); } catch (e) {}
 

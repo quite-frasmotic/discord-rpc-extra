@@ -23,6 +23,7 @@ audio.preload = "none";
 
 const here = () => offset + audio.currentTime;
 const songLength = () => (song && song.duration) || audio.duration || 0;
+awake = () => !audio.paused; // the visualiser's universe lives while the song plays
 
 // The progress bar is a slider: clicking it jumps there, and the arrow keys skip 5 seconds.
 const seekBar = $("progress");

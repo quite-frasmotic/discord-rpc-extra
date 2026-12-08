@@ -7,7 +7,7 @@ Navidrome" button) to this service, which serves a page that plays the track.
 ## Song pages
 
 `/id/<trackId>?exp=<unix time>&sig=<hmac>` plays one song from the start: the visualiser, a
-progress bar you can click to jump around in, volume, vibe mode and a download button for the
+progress bar you can click to jump around in, volume, oooo mode and a download button for the
 original file. The link works for **24 hours**; its footer counts down.
 
 - The signature is an HMAC-SHA256 (first 32 hex chars) of `id:<trackId>:<exp>` with
@@ -18,9 +18,10 @@ original file. The link works for **24 hours**; its footer counts down.
 ## Listen along
 
 `/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play, song
-page and download buttons, volume, vibe mode, a history of what you heard and an ASCII visualiser
-(cosmos, bars or tunnel: click it for arrows that switch style). The signature covers the user and
-the expiry (24 hours).
+page and download buttons, volume, oooo mode, a history of what you heard and an ASCII visualiser
+(cosmos, bars or tunnel: click it for arrows that switch style). On both pages the visualiser
+starts with a big bang when the music does, and collapses when it stops. The signature covers the
+user and the expiry (24 hours).
 
 - Position and pause state come from `getNowPlaying`, so the player must report playback to
   Navidrome, and the service account must have access to the same libraries.
@@ -46,12 +47,15 @@ Set `API_KEY` (e.g. `openssl rand -hex 32`) to turn on the API. Every request ne
   valid for 24 hours. The user can also be sent as JSON `{"user": "..."}`, a form field or plain text.
 - The answer has `url`, `expires`, `playing` (`title` and `artist`, or null) and a ready-to-show
   `message`, e.g. `🎧 Listen along to Artist — Title: <link>`.
+- `GET` or `POST /api/song?user=<Navidrome username>` links to the song page of what that user is
+  playing, valid for 24 hours, with the same fields (`message` is e.g. `🎵 Artist — Title: <link>`).
+  When nothing is playing it answers 404 with `ok: false` and a `message` saying so.
 - Links use `SERVICE_URL` if set, otherwise the address the request came to (`X-Forwarded-Proto` and
   `X-Forwarded-Host` behind a proxy).
 
 Shortcut: **Get Contents of URL** `https://share.example.com/api/listen?user=<you>`, header
 `Authorization: Bearer <key>`. Then **Get Dictionary Value** `url` → **Share** (or **Copy to
-Clipboard**), or `message` → **Show Notification**.
+Clipboard**), or `message` → **Show Notification**. For the song page, use `/api/song` instead.
 
 ## Setup
 

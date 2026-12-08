@@ -106,9 +106,16 @@
           "description": "Adds a button that opens the page playing the track (the same as clicking the activity). Needs the Share Service.",
           "default": true
         },
+        "playbuttonlabel": {
+          "type": "string",
+          "title": "Play button text",
+          "description": "What the play button says, up to 32 characters.",
+          "default": "Play on Navidrome",
+          "maxLength": 32
+        },
         "listenalong": {
           "type": "boolean",
-          "title": "Show \"Listen Along\" button",
+          "title": "Show \"Listen along\" button",
           "description": "Adds a button to a page that plays what you are playing, in sync. Anyone who can see your activity can listen. Needs the Share Service.",
           "default": false
         },
@@ -211,6 +218,19 @@
         {
           "type": "Control",
           "scope": "#/properties/playbutton"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/playbuttonlabel",
+          "rule": {
+            "effect": "HIDE",
+            "condition": {
+              "scope": "#/properties/playbutton",
+              "schema": {
+                "const": false
+              }
+            }
+          }
         },
         {
           "type": "Control",

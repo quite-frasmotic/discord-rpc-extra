@@ -38,6 +38,8 @@ let stopped = false;  // the visitor pressed Pause
 const target = () => song.positionMs / 1000 + (song.paused ? 0 : (performance.now() - received) / 1000 * song.playbackRate);
 
 timeline = () => song ? { at: target(), length: song.duration } : null;
+// The visualiser's universe lives while the page plays along, through song changes too.
+awake = () => !!song && !song.paused && !stopped && !blocked && !over;
 
 function describe() {
   $("toggle").hidden = !song || blocked;
@@ -126,7 +128,7 @@ function show(next) {
 function linkExpired() {
   show(null);
   over = true;
-  setState("This link has expired. Open Listen Along from Discord again.", true);
+  setState("This link has expired. Open Listen along from Discord again.", true);
 }
 
 async function poll() {
