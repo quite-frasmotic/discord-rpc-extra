@@ -31,7 +31,7 @@ func shareLinkURL(baseURL, secret, trackID string) string {
 	if baseURL == "" || secret == "" || trackID == "" {
 		return ""
 	}
-	return baseURL + "/t/" + url.PathEscape(trackID) + "?sig=" + shareSignature(secret, trackID)
+	return baseURL + "/id/" + url.PathEscape(trackID) + "?sig=" + shareSignature(secret, trackID)
 }
 
 // listenLinkTTL is how long a listen along link works, like the 24-hour shares.
@@ -45,7 +45,7 @@ func listenLinkURL(baseURL, secret, username string, exp int64) string {
 		return ""
 	}
 	e := strconv.FormatInt(exp, 10)
-	return baseURL + "/l/" + url.PathEscape(username) + "?exp=" + e + "&sig=" + shareSignature(secret, "listen:"+username+":"+e)
+	return baseURL + "/listen/" + url.PathEscape(username) + "?exp=" + e + "&sig=" + shareSignature(secret, "listen:"+username+":"+e)
 }
 
 // resolveButtons returns the activity buttons enabled in the configuration. Both need the share

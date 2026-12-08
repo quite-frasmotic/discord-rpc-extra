@@ -1,9 +1,9 @@
 // Listen along: a page that plays what a user is playing right now, at the same position.
 //
-//	/l/<user>?exp=&sig=        the page (static; everything below is fetched by its script)
-//	/l/<user>/state?exp=&sig=  what the user is playing, from Navidrome's getNowPlaying
-//	/l/<user>/audio?...&id=    the audio of that song, relayed from Navidrome
-//	/l/<user>/art?...&id=      its cover art
+//	/listen/<user>?exp=&sig=        the page (static; everything below is fetched by its script)
+//	/listen/<user>/state?exp=&sig=  what the user is playing, from Navidrome's getNowPlaying
+//	/listen/<user>/audio?...&id=    the audio of that song, relayed from Navidrome
+//	/listen/<user>/art?...&id=      its cover art
 package main
 
 import (
@@ -186,7 +186,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 			ID: e.ID, Title: e.Title, Artist: e.Artist, Album: e.Album, Duration: e.Duration,
 			Suffix: e.Suffix, ContentType: e.ContentType, Paused: e.State != "playing",
 			PositionMs: e.PositionMs, PlaybackRate: e.PlaybackRate,
-			SongPage: "../t/" + e.ID + "?sig=" + signature(s.cfg.Secret, e.ID),
+			SongPage: "../id/" + e.ID + "?sig=" + signature(s.cfg.Secret, e.ID),
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

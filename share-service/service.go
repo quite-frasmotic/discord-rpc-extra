@@ -83,10 +83,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusOK, "ok")
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
-	case strings.HasPrefix(p, "/t/"):
-		s.handleTrack(w, r, strings.TrimPrefix(p, "/t/"))
-	case strings.HasPrefix(p, "/l/"):
-		s.handleListen(w, r, strings.TrimPrefix(p, "/l/"))
+	case strings.HasPrefix(p, "/id/"):
+		s.handleTrack(w, r, strings.TrimPrefix(p, "/id/"))
+	case strings.HasPrefix(p, "/listen/"):
+		s.handleListen(w, r, strings.TrimPrefix(p, "/listen/"))
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}

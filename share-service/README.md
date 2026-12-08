@@ -6,7 +6,7 @@ When someone opens the link, the service creates a Navidrome share for that trac
 **24-hour expiry** and redirects to it. If Navidrome takes more than ~2 seconds, a status page
 (styled after the navilinks grabsong status page) refreshes until the share is ready.
 
-- Links look like `https://share.example.com/t/<trackId>?sig=<hmac>`. The signature is an
+- Links look like `https://share.example.com/id/<trackId>?sig=<hmac>`. The signature is an
   HMAC-SHA256 (first 32 hex chars) of the track ID with `SHARE_SECRET`, so only links the plugin
   generated can create shares.
 - An existing share is reused while it has more than an hour left, so repeated clicks don't pile up shares.
@@ -14,7 +14,7 @@ When someone opens the link, the service creates a Navidrome share for that trac
 
 ## Listen along
 
-`/l/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with Pause/Play and Song page buttons,
+`/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with Pause/Play and Song page buttons,
 a history of what you heard and an ASCII visualiser (bars, tunnel or cosmos: click it for arrows
 that switch style). The signature covers the user and the expiry
 (24 hours).
@@ -43,6 +43,8 @@ that switch style). The signature covers the user and the expiry
    | `LISTEN_ADDR` | default `:8080` |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
+   To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on
+   the VM over SSH (it asks for the host, or set `HOST`) and, given the directory, restarts compose with it.
    To build it yourself:
 
    ```sh

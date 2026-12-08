@@ -14,7 +14,7 @@ func listenLink(user, action string, exp int64, extra string) string {
 	if action != "" {
 		action = "/" + action
 	}
-	return "/l/" + user + action + "?exp=" + e + "&sig=" + listenSignature(testSecret, user, e) + extra
+	return "/listen/" + user + action + "?exp=" + e + "&sig=" + listenSignature(testSecret, user, e) + extra
 }
 
 // Same value as TestListenSignatureKnownAnswer in the plugin: both sides must agree.
@@ -44,7 +44,7 @@ func TestListenAlong(t *testing.T) {
 
 	w := do(listenLink("alice", "state", exp, ""), "")
 	body := w.Body.String()
-	for _, want := range []string{`"id":"playing1"`, `"paused":false`, `"songPage":"../t/playing1?sig=` + signature(testSecret, "playing1")} {
+	for _, want := range []string{`"id":"playing1"`, `"paused":false`, `"songPage":"../id/playing1?sig=` + signature(testSecret, "playing1")} {
 		if !strings.Contains(body, want) {
 			t.Errorf("state lacks %s: %s", want, body)
 		}
@@ -69,8 +69,8 @@ func TestListenAlong(t *testing.T) {
 	for _, target := range []string{
 		listenLink("alice", "audio", exp, "&id=other"),
 		listenLink("alice", "audio", exp, "&id=bobsong"),
-		"/l/alice/state?exp=" + strconv.FormatInt(exp, 10) + "&sig=" + signature(testSecret, "alice"),
-		"/l/bob/state?" + strings.SplitN(listenLink("alice", "", exp, ""), "?", 2)[1],
+		"/listen/alice/state?exp=" + strconv.FormatInt(exp, 10) + "&sig=" + signature(testSecret, "alice"),
+		"/listen/bob/state?" + strings.SplitN(listenLink("alice", "", exp, ""), "?", 2)[1],
 	} {
 		if w := do(target, ""); w.Code != http.StatusForbidden {
 			t.Errorf("%s: got %d, want 403", target, w.Code)

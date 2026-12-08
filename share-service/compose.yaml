@@ -1,7 +1,7 @@
 services:
   discord-rpc-sharing:
     container_name: discord-rpc-sharing
-    image: ghcr.io/quite-frasmotic/discord-rpc-sharing:latest
+    image: ${SHARING_IMAGE:-ghcr.io/quite-frasmotic/discord-rpc-sharing:latest}
     restart: unless-stopped
     ports:
       - "8080:8080"

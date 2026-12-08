@@ -96,7 +96,7 @@ func get(srv *Server, method, target, ua string) *httptest.ResponseRecorder {
 	return w
 }
 
-func link(id string) string { return "/t/" + id + "?sig=" + signature(testSecret, id) }
+func link(id string) string { return "/id/" + id + "?sig=" + signature(testSecret, id) }
 
 // Same value as TestShareSignatureKnownAnswer in the plugin: both sides must agree.
 func TestSignatureKnownAnswer(t *testing.T) {
@@ -123,16 +123,16 @@ func TestBadOrMissingSignature(t *testing.T) {
 	f := &fakeNavidrome{}
 	srv, _ := setup(t, f, time.Second)
 	for _, target := range []string{
-		"/t/track1",
-		"/t/track1?sig=",
-		"/t/track1?sig=" + signature(testSecret, "other"),
-		"/t/track1?sig=" + signature("wrong", "track1"),
+		"/id/track1",
+		"/id/track1?sig=",
+		"/id/track1?sig=" + signature(testSecret, "other"),
+		"/id/track1?sig=" + signature("wrong", "track1"),
 	} {
 		if w := get(srv, "GET", target, "Mozilla/5.0"); w.Code != http.StatusForbidden {
 			t.Errorf("%s: got %d, want 403", target, w.Code)
 		}
 	}
-	if w := get(srv, "GET", "/t/bad%20id?sig=x", ""); w.Code != http.StatusNotFound {
+	if w := get(srv, "GET", "/id/bad%20id?sig=x", ""); w.Code != http.StatusNotFound {
 		t.Errorf("bad id: got %d, want 404", w.Code)
 	}
 	if f.creates.Load() != 0 {

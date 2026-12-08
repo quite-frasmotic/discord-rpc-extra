@@ -15,7 +15,7 @@ func TestShareLinkURL(t *testing.T) {
 	}
 
 	got := shareLinkURL(" https://share.example.com/ ", "secret", "abc123")
-	want := "https://share.example.com/t/abc123?sig=" + sig
+	want := "https://share.example.com/id/abc123?sig=" + sig
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
