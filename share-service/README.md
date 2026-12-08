@@ -48,8 +48,10 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 - **Song pages:** artist and title, album and length, the song's cosmos, and the song in one of
   fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the cosmos picture with the song's audio, made by ffmpeg when the
-    link is first previewed (about a second) and kept while links work. Songs are cut at 10
-    minutes; a video over 10 MB is not offered, and the preview shows the picture alone.
+    link is first previewed and kept while links work. AAC, MP3, FLAC and Opus audio is copied
+    as it is (well under a second); other formats, and copies over 50 MB, are encoded as AAC
+    (about two seconds for four minutes). Songs are cut at 10 minutes; a video over 50 MB is not
+    offered, and the preview shows the picture alone.
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
     player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.

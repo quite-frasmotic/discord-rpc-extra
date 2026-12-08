@@ -176,15 +176,23 @@ func TestPreviewTags(t *testing.T) {
 	}
 }
 
-// fakeFFmpeg puts an ffmpeg first in PATH that writes "mp4" as its output, or fails.
-func fakeFFmpeg(t *testing.T, fail bool) {
+// fakeFFmpeg puts an ffmpeg first in PATH that writes "mp4 <audio codec>" as its output, or fails,
+// and an ffprobe that finds the given codec. With failCopy, copying the audio fails.
+func fakeFFmpeg(t *testing.T, fail bool, codec string, failCopy bool) {
 	dir := t.TempDir()
-	script := "#!/bin/sh\nfor last; do :; done\necho mp4 > \"$last\"\n"
+	script := "#!/bin/sh\ncodec=\nfor last; do [ \"$prev\" = -c:a ] && codec=$last; prev=$last; done\n"
+	if failCopy {
+		script += "[ \"$codec\" = copy ] && exit 1\n"
+	}
+	script += "echo mp4 $codec > \"$last\"\n"
 	if fail {
 		script = "#!/bin/sh\necho broken >&2\nexit 1\n"
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	probe := "#!/bin/sh\necho " + codec + "\n"
+	for name, s := range map[string]string{"ffmpeg": script, "ffprobe": probe} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -215,7 +223,7 @@ func TestPreviewModes(t *testing.T) {
 	}
 
 	// video: an MP4 of the picture and the audio, made by ffmpeg.
-	fakeFFmpeg(t, false)
+	fakeFFmpeg(t, false, "mp3", false)
 	srv := newSrv("video")
 	head = tags(srv, "track1")
 	for _, want := range []string{`og:video" content="https://share.example.com/id/track1/video.mp4?`, `og:video:type" content="video/mp4">`, `twitter:card" content="player">`} {
@@ -227,7 +235,7 @@ func TestPreviewModes(t *testing.T) {
 		t.Error("video: also og:audio")
 	}
 	query := strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
-	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || w.Body.String() != "mp4\n" {
+	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || w.Body.String() != "mp4 copy\n" {
 		t.Errorf("video: %d %s %q", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
 	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 {
@@ -237,8 +245,22 @@ func TestPreviewModes(t *testing.T) {
 		t.Errorf("video without video mode: %d", w.Code)
 	}
 
+	// The audio is copied when it can be, and encoded when it cannot or copying fails.
+	for _, c := range []struct {
+		codec    string
+		failCopy bool
+		want     string
+	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", true, "aac"}} {
+		fakeFFmpeg(t, false, c.codec, c.failCopy)
+		srv := newSrv("video")
+		query := strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
+		if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Body.String() != "mp4 "+c.want+"\n" {
+			t.Errorf("%s (copy fails: %v): %d %q, want audio %s", c.codec, c.failCopy, w.Code, w.Body, c.want)
+		}
+	}
+
 	// Without a video, the preview has the picture alone.
-	fakeFFmpeg(t, true)
+	fakeFFmpeg(t, true, "", false)
 	srv = newSrv("video")
 	head = tags(srv, "track2")
 	if strings.Contains(head, "og:video") || !strings.Contains(head, `twitter:card" content="summary_large_image">`) {

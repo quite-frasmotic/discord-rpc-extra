@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	videoMaxSeconds = 600              // longer songs are cut (10 MB holds about 10 minutes)
-	videoMaxBytes   = 10 << 20         // larger videos are not offered
+	videoMaxSeconds = 600              // longer songs are cut
+	videoMaxBytes   = 50 << 20         // larger videos are not offered (copied audio is then encoded)
 	videoBitrate    = "128k"           // of the audio
 	videoJobs       = 2                // videos made at once
 	videoWait       = 4 * time.Second  // how long a bot's page request waits for its video
@@ -132,15 +132,60 @@ func (v *videoMaker) make(id string) (string, error) {
 		length = min(length, info.Duration+1)
 	}
 	out := filepath.Join(work, "video.mp4")
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+	// The song's audio as it is, when players take it in an MP4 and it fits: encoding it takes most
+	// of the time. Otherwise (or if copying fails) it is made AAC.
+	audio := "aac"
+	var size int64
+	if copyCodecs[probeCodec(ctx, song)] {
+		if size, err = encodeVideo(ctx, work, song, out, length, true); err == nil && size <= videoMaxBytes {
+			audio = "copied"
+		}
+	}
+	if audio == "aac" {
+		if size, err = encodeVideo(ctx, work, song, out, length, false); err != nil {
+			return "", err
+		}
+	}
+	if size > videoMaxBytes {
+		return "", fmt.Errorf("%.1f MB, over %d MB", float64(size)/1e6, videoMaxBytes>>20)
+	}
+	if err := os.Rename(out, file); err != nil {
+		return "", err
+	}
+	log.Printf("[%s] video made in %d ms, %d KB, audio %s", id, time.Since(started).Milliseconds(), size/1000, audio)
+	return file, nil
+}
+
+// copyCodecs are the audio codecs a video keeps as they are: those MP4 holds and browsers (and
+// Discord's apps) play from one.
+var copyCodecs = map[string]bool{"aac": true, "mp3": true, "flac": true, "opus": true}
+
+// probeCodec names the codec of a file's first audio stream, or "" if ffprobe cannot tell.
+func probeCodec(ctx context.Context, file string) string {
+	out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "a:0",
+		"-show_entries", "stream=codec_name", "-of", "csv=p=0", file).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// encodeVideo makes out from the picture in work and the song's audio, copied or encoded as AAC,
+// and returns its size.
+func encodeVideo(ctx context.Context, work, song, out string, length int, copyAudio bool) (int64, error) {
+	audio := []string{"-c:a", "aac", "-b:a", videoBitrate}
+	if copyAudio {
+		audio = []string{"-c:a", "copy"}
+	}
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-loop", "1", "-framerate", "5", "-i", filepath.Join(work, "cosmos.png"),
 		"-i", song,
 		"-map", "0:v:0", "-map", "1:a:0",
 		"-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:color=0x0b0e13,format=yuv420p",
-		"-c:v", "libx264", "-tune", "stillimage", "-preset", "veryfast", "-r", "5",
-		"-c:a", "aac", "-b:a", videoBitrate,
-		"-shortest", "-t", fmt.Sprint(length),
-		"-movflags", "+faststart", "-f", "mp4", out)
+		"-c:v", "libx264", "-tune", "stillimage", "-preset", "veryfast", "-r", "5"}
+	args = append(args, audio...)
+	args = append(args, "-shortest", "-t", fmt.Sprint(length), "-movflags", "+faststart", "-f", "mp4", out)
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -148,20 +193,13 @@ func (v *videoMaker) make(id string) (string, error) {
 		if len(msg) > 1000 {
 			msg = msg[len(msg)-1000:]
 		}
-		return "", fmt.Errorf("ffmpeg: %v: %s", err, msg)
+		return 0, fmt.Errorf("ffmpeg: %v: %s", err, msg)
 	}
 	st, err := os.Stat(out)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
-	if st.Size() > videoMaxBytes {
-		return "", fmt.Errorf("%.1f MB, over %d MB", float64(st.Size())/1e6, videoMaxBytes>>20)
-	}
-	if err := os.Rename(out, file); err != nil {
-		return "", err
-	}
-	log.Printf("[%s] video made in %d ms, %d KB", id, time.Since(started).Milliseconds(), st.Size()/1000)
-	return file, nil
+	return st.Size(), nil
 }
 
 // download saves the song's original file.
