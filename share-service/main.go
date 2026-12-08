@@ -9,6 +9,9 @@
 //	NAVIDROME_PASSWORD    its password
 //	SHARE_SECRET          secret shared with the plugin's "Share Service Secret" setting
 //	LISTEN_ADDR           default :8080
+//	API_KEY               optional: turns on the HTTP API for Apple Shortcuts (api.go)
+//	SERVICE_URL           optional: this service's public URL, e.g. https://share.example.com;
+//	                      by default the API works it out from each request
 package main
 
 import (
@@ -38,7 +41,10 @@ func main() {
 	}
 
 	srv := newServer(
-		config{Secret: get("SHARE_SECRET"), PublicURL: trim(get("NAVIDROME_PUBLIC_URL")), WarmWait: 2 * time.Second},
+		config{
+			Secret: get("SHARE_SECRET"), PublicURL: trim(get("NAVIDROME_PUBLIC_URL")), WarmWait: 2 * time.Second,
+			APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
+		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)
 	log.Printf("discord-rpc-sharing listening on %s", addr)

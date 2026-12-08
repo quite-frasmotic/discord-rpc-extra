@@ -14,10 +14,10 @@ When someone opens the link, the service creates a Navidrome share for that trac
 
 ## Listen along
 
-`/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with Pause/Play and Song page buttons,
-a history of what you heard and an ASCII visualiser (bars, tunnel or cosmos: click it for arrows
-that switch style). The signature covers the user and the expiry
-(24 hours).
+`/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play, song
+page and download buttons, volume, vibe mode, a history of what you heard and an ASCII visualiser
+(cosmos, bars or tunnel: click it for arrows that switch style). The signature covers the user and
+the expiry (24 hours).
 
 - Position and pause state come from `getNowPlaying`, so the player must report playback to
   Navidrome, and the service account must have access to the same libraries.
@@ -28,6 +28,24 @@ that switch style). The signature covers the user and the expiry
   The Download buttons serve the original file of songs the user played in the last 24 hours
   (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
+- The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence, `fonts/LICENSE`),
+  served by this service.
+
+## HTTP API and Apple Shortcut
+
+Set `API_KEY` (e.g. `openssl rand -hex 32`) to turn on the API. Every request needs
+`Authorization: Bearer <API_KEY>` (or `X-API-Key`).
+
+- `GET` or `POST /api/listen?user=<Navidrome username>` makes a listen along link for that user,
+  valid for 24 hours. The user can also be sent as JSON `{"user": "..."}`, a form field or plain text.
+- The answer has `url`, `expires`, `playing` (`title` and `artist`, or null) and a ready-to-show
+  `message`, e.g. `🎧 Listen along to Artist — Title: <link>`.
+- Links use `SERVICE_URL` if set, otherwise the address the request came to (`X-Forwarded-Proto` and
+  `X-Forwarded-Host` behind a proxy).
+
+Shortcut: **Get Contents of URL** `https://share.example.com/api/listen?user=<you>`, header
+`Authorization: Bearer <key>`. Then **Get Dictionary Value** `url` → **Share** (or **Copy to
+Clipboard**), or `message` → **Show Notification**.
 
 ## Setup
 
@@ -43,6 +61,8 @@ that switch style). The signature covers the user and the expiry
    | `NAVIDROME_USER` / `NAVIDROME_PASSWORD` | the service account |
    | `SHARE_SECRET` | long random string, also entered in the plugin |
    | `LISTEN_ADDR` | default `:8080` |
+   | `API_KEY` | optional: turns on the HTTP API (see above) |
+   | `SERVICE_URL` | optional: this service's public URL, for links the API makes |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
    To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on

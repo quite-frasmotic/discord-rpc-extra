@@ -12,30 +12,44 @@ const listenPage = `<!doctype html>
 <title>Listen along</title>
 <link id="icon" rel="icon" href="data:,">
 <style>
-:root { color-scheme: light dark; --bg:#fff; --fg:#1f2328; --ok:#1a7f37; --bad:#cf222e; }
-@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --ok:#3fb950; --bad:#f85149; } }
-body { font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; }
-.head { display: flex; align-items: center; justify-content: center; gap: .75rem; }
-#artist, .state, h1, h2 { text-align: center; }
-h1 { font-size: 1.5rem; line-height: 1.5; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#art { width: 2.25rem; height: 2.25rem; object-fit: cover; flex: none; }
-.state { color: var(--ok); font-weight: 600; }
+@font-face { font-family: Hactor; src: url("../fonts/Hactor-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Hactor; src: url("../fonts/Hactor-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: Hactor; src: url("../fonts/Hactor-Italic.woff2") format("woff2"); font-style: italic; font-display: swap; }
+@font-face { font-family: Hactor; src: url("../fonts/Hactor-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+:root { color-scheme: dark; --bg: #0b0e13; --fg: #e6edf3; --accent: #03f807; --bad: #f85149; --line: rgba(230, 237, 243, .3); }
+body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; transition: background-color 2s; }
+h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+h1, #artist, .state, summary { text-align: center; }
+.state { color: var(--accent); font-weight: 600; }
 .state.bad { color: var(--bad); }
+.state, button, .button, summary { text-transform: lowercase; }
 .visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 .5rem; }
-#vis, #progress { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(14px, 2.6vw); line-height: 1.1; margin: 0; }
-#vis { cursor: pointer; }
-#progress { text-align: center; margin-bottom: 2rem; }
-.arrow { font-family: ui-monospace, Menlo, Consolas, monospace; border: none; padding: .5rem; visibility: hidden; }
+#vis { font-family: inherit; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
+.timeline { margin-bottom: 2rem; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
+.inline { border: none; padding: 0; white-space: pre; }
+.timeline .accent, #quieter, #louder { color: var(--accent); }
+.arrow { border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
-.actions { display: flex; justify-content: center; gap: .75rem; }
-button, .button { font: inherit; color: inherit; background: none; border: 1px solid; border-radius: 6px; padding: .25rem 1rem; cursor: pointer; text-decoration: none; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+button, .button { font: inherit; color: inherit; background: none; border: .5px solid var(--line); border-radius: 6px; padding: .25rem 1rem; cursor: pointer; text-decoration: none; }
 [hidden] { display: none !important; }
-h2 { font-size: 1rem; margin-top: 3rem; }
+summary { font-weight: 700; margin-top: 3rem; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: " +"; color: var(--accent); }
+details[open] summary::after { content: " -"; }
 ol { padding-left: 1.5rem; }
 li { margin: .4rem 0; }
 li .button { float: right; margin-left: .75rem; padding: 0 .6rem; font-size: .85rem; }
+h1, #artist, .state, .timeline, .actions, details, .arrow { transition: opacity 1.5s; }
+body.vibe { background-color: #000; }
+body.vibe :is(h1, #artist, .state, .timeline, .actions, details, .arrow) { opacity: .4; }
+body.vibe #vis { font-size: min(22.75px, calc((100vw - 5rem) / 27.1)); }
+#glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; }
+#glow span { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform;
+  background: radial-gradient(closest-side, rgba(3, 248, 7, .15), rgba(3, 248, 7, .05) 60%, transparent); }
 </style></head><body>
-<div class="head"><img id="art" alt="" hidden><h1 id="title">Listen along</h1></div>
+<div id="glow" aria-hidden="true"><span></span><span></span><span></span></div>
+<h1 id="title">Listen along</h1>
 <p id="artist"></p>
 <p id="state" class="state">Connecting</p>
 <div id="visualiser" class="visualiser">
@@ -43,15 +57,17 @@ li .button { float: right; margin-left: .75rem; padding: 0 .6rem; font-size: .85
 <pre id="vis" role="button" tabindex="0" aria-expanded="false"></pre>
 <button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
 </div>
-<pre id="progress" aria-hidden="true"></pre>
+<div class="timeline"><button id="vibe" class="inline" aria-label="Vibe mode" aria-pressed="false">vibe <span class="accent">off</span></button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
 <div class="actions">
 <button id="join" hidden>Join</button>
 <button id="toggle" hidden>Pause</button>
 <a id="songpage" class="button" target="_blank" rel="noopener" hidden>Song page</a>
 <a id="download" class="button" download hidden>Download</a>
 </div>
-<h2>Listening history</h2>
+<details id="past">
+<summary>Listening history</summary>
 <ol id="history"></ol>
+</details>
 <audio id="audio" preload="auto"></audio>
 <script>
 "use strict";
@@ -98,18 +114,20 @@ function quality(s) {
 }
 
 const size = bytes => bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1e3)) + " KB";
-const downloadLabel = bytes => bytes ? "Download - " + size(bytes) : "Download";
+const downloadLabel = bytes => bytes ? "download: " + size(bytes) : "download";
 
 function clockText(seconds) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
 }
 
-// A text progress bar as wide as the visualiser.
+// The progress bar. With the vibe mode switch on its left and the volume on its right, the line has
+// a fixed width, about that of the buttons below it.
+const BAR = 45; // characters in the whole line
 function progress() {
   const length = song && song.duration ? song.duration : 0;
   const at = length ? Math.min(length, Math.max(0, target())) : 0;
   const left = length ? clockText(at) : "-:--", right = length ? clockText(length) : "-:--";
-  const width = COLS - left.length - right.length - 4;
+  const width = Math.max(1, BAR - $("vibe").textContent.length - $("volume").textContent.length - 4 - left.length - right.length - 4);
   const filled = Math.round(at / (length || 1) * width);
   const bar = filled > 0 ? "=".repeat(filled - 1) + (filled < width ? ">" : "=") : "";
   return left + " [" + bar + ".".repeat(width - filled) + "] " + right;
@@ -166,7 +184,6 @@ function show(next) {
   if (changed) {
     mode = 0;
     seekedAt = 0;
-    $("art").hidden = true;
     $("songpage").hidden = $("download").hidden = !song;
     $("title").textContent = song ? song.title : "Listen along";
     $("artist").textContent = song ? song.artist : "";
@@ -178,7 +195,8 @@ function show(next) {
       $("songpage").href = song.songPage;
       $("download").href = endpoint("download", { id: song.id });
       $("download").textContent = downloadLabel(song.size);
-      $("art").src = $("icon").href = endpoint("art", { id: song.id }); // the tab icon is the cover too
+      $("icon").href = endpoint("art", { id: song.id }); // the tab icon is the song's cover
+      newSky(song.id);
       if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
       if (stopped) disconnect();
       else load();
@@ -214,7 +232,6 @@ audio.addEventListener("error", () => {
   if (mode < MODES.length - 1) { mode++; load(); describe(); sync(); }
   else setState("This browser cannot play this song", true);
 });
-$("art").addEventListener("load", () => { $("art").hidden = false; });
 $("join").addEventListener("click", () => {
   blocked = false;
   $("join").hidden = true;
@@ -285,8 +302,11 @@ function startVisualiser() {
     analyser.fftSize = 2048;
     bins = new Uint8Array(analyser.frequencyBinCount);
     const source = context.createMediaElementSource(audio);
+    gain = context.createGain();
     source.connect(analyser);
-    analyser.connect(context.destination);
+    analyser.connect(gain);
+    gain.connect(context.destination);
+    applyVolume();
   };
   context.resume().then(connect, () => {});
   connect();
@@ -355,48 +375,84 @@ function tunnel(dt) {
 
 // Cosmos: a grid of points of different sizes forming a galaxy, a nebula, a ring nebula and stars.
 // The galaxy grows with the bass and winds its arms tighter with the low mids, the nebula swells
-// and churns with the mids, the ring widens with the upper mids and the stars twinkle with the treble.
+// and churns with the mids, the ring widens with the upper mids and the stars twinkle with the
+// treble. Every song gets its own sky.
 const POINTS = " .:+*oO@";
-let spin = 0, churn = 0;
+let spin = 0, churn = 0, sky = null;
+const calm = new Array(8).fill(0); // each band's recent average, to pick out beats
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
-let seed = 2026;
-const random = () => (seed = seed * 16807 % 2147483647) / 2147483647; // seeded, so the sky never changes
-const stars = Array.from({ length: 36 }, (_, i) => ({
-  x: Math.floor(random() * COLS), y: Math.floor(random() * ROWS), size: 0.3 + 0.7 * random(), band: 5 + i % 3, phase: random() * 7,
-}));
+
+// newSky lays out the cosmos from a song ID, so the same song always gets the same sky.
+function newSky(key) {
+  let seed = 2166136261;
+  for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619) >>> 0;
+  seed = seed % 2147483646 + 1;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const between = (lo, hi) => lo + (hi - lo) * random();
+  const turned = (lo, hi) => { const a = between(lo, hi); return { cos: Math.cos(a), sin: Math.sin(a) }; };
+  // The left, middle and right of the field, shared out so the three do not sit on each other.
+  const spots = [-7.6, 0, 7.6];
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  sky = {
+    galaxy: {
+      x: spots[0] + between(-1.5, 1.5), y: between(-1.5, 1.5), size: between(3.4, 4.8), flat: between(0.45, 0.9),
+      arms: [1, 2, 2, 3][Math.floor(random() * 4)], wind: between(1.6, 3), turn: random() < 0.5 ? -1 : 1, ...turned(-0.7, 0.7),
+    },
+    nebula: {
+      x: spots[1] + between(-1.5, 1.5), y: between(-2.5, 2.5), size: between(3, 4.6), stretch: between(0.45, 0.85),
+      f: [between(0.7, 1.4), between(0.7, 1.4), between(0.7, 1.4)], phase: between(0, 6.3), ...turned(-1.2, 1.2),
+    },
+    ring: { x: spots[2] + between(-1.5, 1.5), y: between(-2.5, 2.5), size: between(1.2, 1.9), squash: between(0.75, 1.3) },
+  };
+  sky.stars = Array.from({ length: 28 + Math.floor(random() * 16) }, (_, i) => ({
+    x: Math.floor(random() * COLS), y: Math.floor(random() * ROWS), size: between(0.3, 1), band: 5 + i % 3, phase: random() * 7,
+  }));
+}
+newSky("");
 
 function cosmos(dt) {
-  const l = bands(8).map(punch);
+  // Each band's level, plus a kick when it jumps above its recent average, so beats stand out.
+  const l = bands(8).map((level, b) => {
+    const beat = Math.max(0, level - calm[b]) * 2.5;
+    if (live) calm[b] += (level - calm[b]) * 0.15;
+    return Math.min(1, punch(level) + beat);
+  });
   const bass = Math.max(l[0], l[1]), low = l[2], mid = (l[3] + l[4]) / 2, high = l[5];
-  spin += dt * (0.25 + 0.75 * bass);
-  churn += dt * (0.2 + 0.8 * mid);
-  const radius = 4.2 * (0.8 + 0.4 * bass), wind = 2.2 + 2.6 * low;
-  const cloud = 4.2 * (0.75 + 0.45 * mid), ring = 1.5 * (0.85 + 0.6 * high);
+  const { galaxy: G, nebula: N, ring: R } = sky;
+  spin += dt * (0.2 + 1.5 * bass);
+  churn += dt * (0.2 + 1.6 * mid);
+  const radius = G.size * (0.65 + 0.7 * bass), wind = G.wind + 3.5 * low;
+  const cloud = N.size * (0.6 + 0.8 * mid), ring = R.size * (0.7 + 1.1 * high);
   const grid = blank();
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       // In em, so round shapes stay round in tall character cells.
       const X = (x - (COLS - 1) / 2) * 0.6, Y = (y - (ROWS - 1) / 2) * 1.1;
-      // Galaxy: a bright core and two spiral arms, tilted and seen at an angle.
-      const gx = X + 6, gy = Y - 0.3;
-      const u = gx * 0.95 + gy * 0.3, v = (gy * 0.95 - gx * 0.3) / 0.7;
+      // Galaxy: a bright core and spiral arms, tilted and seen at an angle.
+      const gx = X - G.x, gy = Y - G.y;
+      const u = gx * G.cos + gy * G.sin, v = (gy * G.cos - gx * G.sin) / G.flat;
       const r = Math.hypot(u, v) / radius;
-      const arm = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.atan2(v, u) - wind * Math.log(r + 0.1) - spin), 2);
-      let light = (1.3 * Math.exp(-r * r * 12) + 1.5 * Math.exp(-2.4 * r) * arm) * (0.55 + 0.45 * bass);
+      const arm = Math.pow(0.5 + 0.5 * Math.cos(G.arms * Math.atan2(v, u) - G.turn * (wind * Math.log(r + 0.1) + spin)), 2);
+      let light = (1.3 * Math.exp(-r * r * 12) + 1.5 * Math.exp(-2.4 * r) * arm) * (0.4 + 0.8 * bass);
       // Nebula: a wispy cloud with gaps, which keeps changing shape.
-      const nx = (X - 4.6) / cloud, ny = (Y + 2) / cloud;
-      const swirl = Math.sin(nx * 2.6 + ny * 1.3 + churn) * Math.cos(ny * 3.1 - nx * 0.9 - 0.6 * churn) + 0.6 * Math.sin((nx - ny) * 4.2 + 1.4 * churn);
-      light += Math.exp(-(0.8 * nx * nx + 1.6 * ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.5 + 0.5 * mid);
+      const dx = X - N.x, dy = Y - N.y;
+      const nx = (dx * N.cos + dy * N.sin) / cloud, ny = (dy * N.cos - dx * N.sin) / (cloud * N.stretch);
+      const swirl = Math.sin(nx * 2.6 * N.f[0] + ny * 1.3 + churn + N.phase) * Math.cos(ny * 3.1 * N.f[1] - nx * 0.9 - 0.6 * churn)
+        + 0.6 * Math.sin((nx - ny) * 4.2 * N.f[2] + 1.4 * churn);
+      light += Math.exp(-0.8 * (nx * nx + ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.35 + 0.9 * mid);
       // Ring nebula around a small star.
-      const d = Math.hypot(X - 9.4, Y - 3.6);
-      light += (Math.exp(-Math.pow((d - ring) / 0.45, 2)) + 0.8 * Math.exp(-4 * d * d)) * (0.4 + 0.6 * high);
+      const d = Math.hypot(X - R.x, (Y - R.y) / R.squash);
+      light += (Math.exp(-Math.pow((d - ring) / 0.45, 2)) + 0.8 * Math.exp(-4 * d * d)) * (0.3 + 0.9 * high);
       light += (grain(x, y) - 0.5) * 0.1;
       grid[y][x] = POINTS[Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))))];
     }
   }
-  for (const star of stars) {
+  for (const star of sky.stars) {
     if (grid[star.y][star.x] !== " ") continue;
-    const glow = star.size * (0.35 + 0.9 * l[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
+    const glow = star.size * (0.25 + 1.4 * l[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
     grid[star.y][star.x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
   }
   return render(grid);
@@ -404,8 +460,11 @@ function cosmos(dt) {
 
 const STYLES = { bars, tunnel, cosmos };
 const NAMES = Object.keys(STYLES);
-let style = 0;
-try { style = Math.max(0, NAMES.indexOf(localStorage.getItem("visualiser"))); } catch (e) {}
+let style = NAMES.indexOf("cosmos"); // the default, until the visitor picks another
+try {
+  const saved = NAMES.indexOf(localStorage.getItem("visualiser"));
+  if (saved >= 0) style = saved;
+} catch (e) {}
 
 function draw() {
   const now = performance.now();
@@ -445,6 +504,97 @@ $("next").addEventListener("click", () => switchStyle(1));
 labelVisualiser();
 draw();
 setInterval(draw, still ? 500 : 50);
+
+// Volume, kept between visits. Once the audio runs through the visualiser, a gain node after the
+// analyser sets it: that also works on iPhones, where the audio element's own volume is fixed, and
+// the visualiser keeps seeing the full signal.
+let volume = 1, gain = null;
+try {
+  const saved = parseFloat(localStorage.getItem("volume"));
+  if (saved >= 0 && saved <= 1) volume = saved;
+} catch (e) {}
+
+function applyVolume() {
+  const level = volume * volume; // closer to how loudness is heard
+  if (gain) {
+    gain.gain.value = level;
+    audio.volume = 1;
+  } else {
+    audio.volume = level;
+  }
+  $("volume").title = "volume " + Math.round(volume * 100) + "%";
+}
+
+function changeVolume(step) {
+  volume = Math.round(Math.min(1, Math.max(0, volume + step)) * 10) / 10;
+  try { localStorage.setItem("volume", volume); } catch (e) {}
+  applyVolume();
+}
+$("quieter").addEventListener("click", () => changeVolume(-0.1));
+$("louder").addEventListener("click", () => changeVolume(0.1));
+applyVolume();
+
+// Vibe mode: a black page, dimmed text and buttons, a bigger visualiser, and a soft glow of the
+// accent colour drifting at the pace of a lava lamp. The glow slows down and fades out whenever the
+// music stops (nothing playing, paused or buffering) and when vibe mode is turned off.
+const blobs = [...document.querySelectorAll("#glow span")].map((element, i) => {
+  const size = [70, 60, 55][i]; // vmax
+  element.style.width = element.style.height = size + "vmax";
+  return {
+    element, size,
+    home: [[0.3, 0.35], [0.7, 0.6], [0.5, 0.8]][i],       // fraction of the window
+    periods: [[41, 53, 37], [47, 31, 43], [59, 43, 29]][i], // seconds per sway across, up and down, and per swell
+  };
+});
+let glowTime = 0, glowSpeed = 0, glowLevel = 0, glowLast = 0, glowRunning = false;
+
+function glowFrame(now) {
+  const dt = Math.min(0.1, (now - glowLast) / 1000);
+  glowLast = now;
+  const on = document.body.classList.contains("vibe") && !audio.paused && audio.readyState >= 3;
+  // Ease towards moving and shown, or towards still and gone, over a few seconds.
+  const ease = 1 - Math.exp(-dt / 1.5);
+  glowSpeed += ((on ? 1 : 0) - glowSpeed) * ease;
+  glowLevel += ((on ? 1 : 0) - glowLevel) * ease;
+  if (!on && glowLevel < 0.003) {
+    glowRunning = false;
+    glowSpeed = glowLevel = 0;
+    $("glow").style.opacity = 0;
+    return;
+  }
+  if (!still) glowTime += dt * glowSpeed;
+  const unit = Math.max(innerWidth, innerHeight) / 100; // 1vmax in pixels
+  const swirl = glowTime * 2 * Math.PI / 120; // the whole glow turns once every two minutes
+  for (const b of blobs) {
+    const sway = period => Math.sin(2 * Math.PI * glowTime / period + b.home[0] * 9);
+    // Sway around the blob's home, then swirl around the middle of the window.
+    const x = (b.home[0] - 0.5) * innerWidth + 18 * unit * sway(b.periods[0]);
+    const y = (b.home[1] - 0.5) * innerHeight + 14 * unit * sway(b.periods[1]);
+    const left = innerWidth / 2 + x * Math.cos(swirl) - y * Math.sin(swirl) - b.size * unit / 2;
+    const top = innerHeight / 2 + x * Math.sin(swirl) + y * Math.cos(swirl) - b.size * unit / 2;
+    b.element.style.transform = "translate(" + left + "px, " + top + "px) scale(" + (1 + 0.15 * sway(b.periods[2])) + ")";
+  }
+  $("glow").style.opacity = glowLevel;
+  requestAnimationFrame(glowFrame);
+}
+
+function startGlow() {
+  if (glowRunning) return;
+  glowRunning = true;
+  glowLast = performance.now();
+  requestAnimationFrame(glowFrame);
+}
+
+function setVibe(on) {
+  document.body.classList.toggle("vibe", on);
+  $("vibe").setAttribute("aria-pressed", on);
+  $("vibe").querySelector(".accent").textContent = on ? "on " : "off"; // the same width either way
+  try { localStorage.setItem("vibe", on ? "on" : ""); } catch (e) {}
+  startGlow();
+}
+$("vibe").addEventListener("click", () => setVibe(!document.body.classList.contains("vibe")));
+audio.addEventListener("playing", startGlow);
+try { if (localStorage.getItem("vibe")) setVibe(true); } catch (e) {}
 
 poll();
 </script>

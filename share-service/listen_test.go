@@ -114,3 +114,16 @@ func TestListenAlong(t *testing.T) {
 		t.Errorf("day-old song: %d", w.Code)
 	}
 }
+
+func TestFonts(t *testing.T) {
+	srv, _ := setup(t, &fakeNavidrome{}, time.Second)
+	w := get(srv, "GET", "/fonts/Hactor-Regular.woff2", "")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" || !strings.HasPrefix(w.Body.String(), "wOF2") {
+		t.Fatalf("font: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, target := range []string{"/fonts/LICENSE", "/fonts/../service.go", "/fonts/", "/fonts/nope.woff2"} {
+		if w := get(srv, "GET", target, ""); w.Code != http.StatusNotFound {
+			t.Errorf("%s: got %d, want 404", target, w.Code)
+		}
+	}
+}

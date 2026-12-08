@@ -36,9 +36,11 @@ func signature(secret, trackID string) string {
 }
 
 type config struct {
-	Secret    string
-	PublicURL string // Navidrome's public URL; share links are PublicURL + "/share/<id>"
-	WarmWait  time.Duration
+	Secret     string
+	PublicURL  string // Navidrome's public URL; share links are PublicURL + "/share/<id>"
+	WarmWait   time.Duration
+	APIKey     string // enables the HTTP API (api.go) when set
+	ServiceURL string // this service's public URL, for links the API hands out; optional
 }
 
 // job is the share for one track. Fields other than done are guarded by Server.mu.
@@ -81,10 +83,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "/healthz":
 		text(w, http.StatusOK, "ok")
+	case strings.HasPrefix(p, "/api/"):
+		s.handleAPI(w, r)
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/id/"):
 		s.handleTrack(w, r, strings.TrimPrefix(p, "/id/"))
+	case strings.HasPrefix(p, "/fonts/"):
+		serveFont(w, r, strings.TrimPrefix(p, "/fonts/"))
 	case strings.HasPrefix(p, "/listen/"):
 		s.handleListen(w, r, strings.TrimPrefix(p, "/listen/"))
 	default:

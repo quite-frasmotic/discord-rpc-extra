@@ -11,3 +11,5 @@ services:
       NAVIDROME_USER: discord-rpc-sharing
       NAVIDROME_PASSWORD: change-me
       SHARE_SECRET: change-me-to-a-long-random-string
+      # API_KEY: openssl rand -hex 32        # optional: HTTP API for Apple Shortcuts
+      # SERVICE_URL: https://share.example.com # optional: this service's public URL
