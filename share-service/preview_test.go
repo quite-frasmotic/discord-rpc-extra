@@ -160,7 +160,7 @@ func TestPreviewTags(t *testing.T) {
 	// The listen along page names what is playing, and its picture is that song's.
 	page = get(srv, "GET", listenLink("alice", "", exp, ""), bot).Body.String()
 	for _, want := range []string{
-		`<meta property="og:title" content="Listen along">`,
+		`<meta property="og:title" content="alice has invited you to listen along with them">`,
 		`<meta property="og:description" content="Ärtist — Song/One">`,
 		`<meta property="og:image" content="https://share.example.com/listen/alice/cosmos.png?exp=`,
 		`&amp;id=playing1">`,

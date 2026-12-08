@@ -43,7 +43,7 @@ user and the expiry (24 hours).
 When a link is posted in Discord (or Slack, Telegram and other apps whose bots fetch previews), the
 bot gets the page with Open Graph tags. People opening the link get the page as before.
 
-- **Listen along:** "Listen along", what the user is playing, and a picture of that song's cosmos
+- **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
 - **Song pages:** artist and title, album and length, the song's cosmos, and the song in one of
   fxdrome's modes, set with `EMBED_MODE`:

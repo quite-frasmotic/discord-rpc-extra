@@ -163,7 +163,7 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 	picture := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "/cosmos.png?exp=" + url.QueryEscape(exp) +
 		"&sig=" + listenSignature(s.cfg.Secret, user, exp) + "&id=" + url.QueryEscape(id)
 	tags := []metaTag{
-		{"property", "og:title", "Listen along"},
+		{"property", "og:title", user + " has invited you to listen along with them"},
 		{"property", "og:description", song},
 	}
 	alt := joinNonEmpty(" ", "The visualiser's cosmos for", song) + `, and "care to listen with me?"`
