@@ -26,7 +26,7 @@ func TestListenSignatureKnownAnswer(t *testing.T) {
 
 func TestListenAlong(t *testing.T) {
 	f := &fakeNavidrome{}
-	srv, _ := setup(t, f, time.Second)
+	srv, _ := setup(t, f)
 	exp := time.Now().Add(time.Hour).Unix()
 	do := func(target, rng string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", target, nil)
@@ -44,7 +44,7 @@ func TestListenAlong(t *testing.T) {
 
 	w := do(listenLink("alice", "state", exp, ""), "")
 	body := w.Body.String()
-	for _, want := range []string{`"id":"playing1"`, `"paused":false`, `"songPage":"../id/playing1?sig=` + signature(testSecret, "playing1")} {
+	for _, want := range []string{`"id":"playing1"`, `"paused":false`, `"songPage":"../id/playing1?exp=`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("state lacks %s: %s", want, body)
 		}
@@ -116,7 +116,7 @@ func TestListenAlong(t *testing.T) {
 }
 
 func TestFonts(t *testing.T) {
-	srv, _ := setup(t, &fakeNavidrome{}, time.Second)
+	srv, _ := setup(t, &fakeNavidrome{})
 	if w := get(srv, "GET", "/fonts/JetBrainsMono-ASCII.woff2", ""); w.Code != 200 || !strings.HasPrefix(w.Body.String(), "wOF2") {
 		t.Fatalf("visualiser font: %d", w.Code)
 	}

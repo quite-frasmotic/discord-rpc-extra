@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	listenLinkTTL = 24 * time.Hour
-	maxAPIBody    = 8192
+	maxAPIBody = 8192
 )
 
 var errBodyTooLarge = errors.New("Body too large")
@@ -72,7 +71,7 @@ func (s *Server) handleListenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expires := s.now().Add(listenLinkTTL).Unix()
+	expires := s.now().Add(linkTTL).Unix()
 	exp := strconv.FormatInt(expires, 10)
 	link := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "?exp=" + exp + "&sig=" + listenSignature(s.cfg.Secret, user, exp)
 	res := map[string]any{

@@ -275,7 +275,8 @@ var _ = Describe("discordPlugin", func() {
 
 				Expect(plugin.PlaybackReport(baseRequest("playing"))).To(Succeed())
 
-				link := "https://share.example.com/id/track1?sig=" + shareSignature("s3cret", "track1")
+				// encoding/json writes & as \u0026, which Discord reads back as &.
+				link := `https://share.example.com/id/track1?exp=1714686400\u0026sig=` + shareSignature("s3cret", "id:track1:1714686400")
 				Expect(sentPayload).To(ContainSubstring(`"details_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"state_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"large_url":"` + link + `"`))

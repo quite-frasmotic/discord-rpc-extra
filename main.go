@@ -196,7 +196,7 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		return err
 	}
 
-	spotifyURL, artistSearchURL := resolveLinks(input.Track)
+	spotifyURL, artistSearchURL := resolveLinks(input.Track, input.Timestamp)
 
 	rate := input.PlaybackRate
 	if rate <= 0 {
@@ -314,10 +314,10 @@ func resolveStatusDisplayType() int {
 }
 
 // resolveLinks returns the (track/album URL, artist URL) for the activity. When the
-// share service is configured, every clickable part opens the same link: the service creates a
-// 24-hour Navidrome share on click and redirects to it. Otherwise the Spotify links apply.
-func resolveLinks(track scrobbler.TrackInfo) (string, string) {
-	if link := resolveShareLink(track); link != "" {
+// share service is configured, every clickable part opens the track's song page there, through a
+// link that works for 24 hours. Otherwise the Spotify links apply.
+func resolveLinks(track scrobbler.TrackInfo, now int64) (string, string) {
+	if link := resolveShareLink(track, now); link != "" {
 		return link, link
 	}
 	spotifyLinksOption, _ := pdk.GetConfig(spotifyLinksKey)

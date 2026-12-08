@@ -92,7 +92,7 @@
         "shareserviceurl": {
           "type": "string",
           "title": "Share Service URL",
-          "description": "Base URL of the discord-rpc-sharing service (see share-service/README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity creates a 24-hour Navidrome share for the track and opens it. Takes priority over Spotify links.",
+          "description": "Base URL of the discord-rpc-sharing service (see share-service/README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity opens a page that plays the track, valid for 24 hours. Takes priority over Spotify links.",
           "format": "uri"
         },
         "sharesecret": {
@@ -103,7 +103,7 @@
         "playbutton": {
           "type": "boolean",
           "title": "Show \"Play on Navidrome\" button",
-          "description": "Adds a button that opens a 24-hour Navidrome share of the track. Needs the Share Service.",
+          "description": "Adds a button that opens the page playing the track (the same as clicking the activity). Needs the Share Service.",
           "default": true
         },
         "listenalong": {

@@ -16,26 +16,27 @@ import (
 // which keeps links short (Discord limits activity URLs to 256 characters).
 const sigHexLen = 32
 
-// shareSignature returns the signature the share service expects for a track ID.
-func shareSignature(secret, trackID string) string {
+// shareSignature signs data for a link to the share service: an HMAC-SHA256, cut to sigHexLen hex
+// characters. The service computes the same.
+func shareSignature(secret, data string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(trackID))
+	mac.Write([]byte(data))
 	return hex.EncodeToString(mac.Sum(nil))[:sigHexLen]
 }
 
-// shareLinkURL builds the signed link to the share service for a track, or "" when the
-// service is not configured or the track has no ID. The service creates the Navidrome
-// share when the link is opened.
-func shareLinkURL(baseURL, secret, trackID string) string {
+// linkTTL is how long song page and listen along links work, in seconds.
+const linkTTL = 24 * 60 * 60
+
+// shareLinkURL builds the signed link to a track's song page on the share service, valid until exp
+// (Unix seconds), or "" when the service is not configured or the track has no ID.
+func shareLinkURL(baseURL, secret, trackID string, exp int64) string {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" || secret == "" || trackID == "" {
 		return ""
 	}
-	return baseURL + "/id/" + url.PathEscape(trackID) + "?sig=" + shareSignature(secret, trackID)
+	e := strconv.FormatInt(exp, 10)
+	return baseURL + "/id/" + url.PathEscape(trackID) + "?exp=" + e + "&sig=" + shareSignature(secret, "id:"+trackID+":"+e)
 }
-
-// listenLinkTTL is how long a listen along link works, like the 24-hour shares.
-const listenLinkTTL = 24 * 60 * 60
 
 // listenLinkURL builds the signed listen along link for a user, valid until exp (Unix seconds),
 // or "" when the service is not configured.
@@ -63,20 +64,21 @@ func resolveButtons(username string, now int64, track scrobbler.TrackInfo) (labe
 	}
 	secret, _ := pdk.GetConfig(shareServiceSecretKey)
 	if option, _ := pdk.GetConfig(playButtonKey); option != "false" {
-		add(playButtonLabel, shareLinkURL(baseURL, secret, track.ID))
+		add(playButtonLabel, shareLinkURL(baseURL, secret, track.ID, now+linkTTL))
 	}
 	if option, _ := pdk.GetConfig(listenAlongKey); option == "true" {
-		add(listenButtonLabel, listenLinkURL(baseURL, secret, username, now+listenLinkTTL))
+		add(listenButtonLabel, listenLinkURL(baseURL, secret, username, now+linkTTL))
 	}
 	return labels, urls
 }
 
-// resolveShareLink returns the discord-rpc-sharing link for the track from plugin configuration.
-func resolveShareLink(track scrobbler.TrackInfo) string {
+// resolveShareLink returns the link to the track's song page from plugin configuration, valid for
+// 24 hours from now (Unix seconds).
+func resolveShareLink(track scrobbler.TrackInfo, now int64) string {
 	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
 	if baseURL == "" {
 		return ""
 	}
 	secret, _ := pdk.GetConfig(shareServiceSecretKey)
-	return shareLinkURL(baseURL, secret, track.ID)
+	return shareLinkURL(baseURL, secret, track.ID, now+linkTTL)
 }

@@ -37,17 +37,7 @@ func listenSignature(secret, user, exp string) string {
 }
 
 type nowPlayingEntry struct {
-	ID           string  `json:"id"`
-	Title        string  `json:"title"`
-	Artist       string  `json:"artist"`
-	Album        string  `json:"album"`
-	CoverArt     string  `json:"coverArt"`
-	Duration     int     `json:"duration"`
-	Suffix       string  `json:"suffix"`
-	ContentType  string  `json:"contentType"`
-	BitRate      int     `json:"bitRate"`      // kbps
-	SamplingRate int     `json:"samplingRate"` // Hz
-	Size         int64   `json:"size"`         // bytes
+	songInfo
 	Username     string  `json:"username"`
 	State        string  `json:"state"`
 	PositionMs   int64   `json:"positionMs"`
@@ -114,12 +104,12 @@ func (s *Server) current(ctx context.Context, user string) (*nowPlayingEntry, er
 	if found.State != "paused" {
 		found.PositionMs += int64(float64(now.Sub(l.fetched).Milliseconds()) * found.PlaybackRate)
 	}
-	l.seen[user+"\x00"+found.ID] = seenSong{found.CoverArt, filename(found), now}
+	l.seen[user+"\x00"+found.ID] = seenSong{found.CoverArt, filename(found.songInfo), now}
 	return found, nil
 }
 
 // filename is the name a downloaded song is saved under.
-func filename(e *nowPlayingEntry) string {
+func filename(e songInfo) string {
 	name := strings.Map(func(r rune) rune {
 		if r < 32 || strings.ContainsRune(`/\:*?"<>|`, r) {
 			return '_'
@@ -164,10 +154,7 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 
 	switch action {
 	case "":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer") // the URL carries the signature
-		io.WriteString(w, listenPage)
+		servePage(w, listenPage)
 	case "state":
 		s.handleState(w, r, user)
 	case "audio":
@@ -213,7 +200,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 			Suffix: e.Suffix, ContentType: e.ContentType, BitRate: e.BitRate, SamplingRate: e.SamplingRate, Size: e.Size,
 			Paused:     e.State != "playing",
 			PositionMs: e.PositionMs, PlaybackRate: e.PlaybackRate,
-			SongPage: "../id/" + e.ID + "?sig=" + signature(s.cfg.Secret, e.ID),
+			SongPage: "../id/" + s.songQuery(e.ID, s.now().Add(linkTTL).Unix()),
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -231,17 +218,7 @@ func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, user string
 		text(w, http.StatusForbidden, "Not playing")
 		return
 	}
-	params := url.Values{"id": {id}, "format": {"raw"}}
-	if mode := q.Get("mode"); mode == "flac" || mode == "mp3" {
-		params.Set("format", mode)
-		if mode == "mp3" {
-			params.Set("maxBitRate", "320")
-		}
-		if offset, err := strconv.Atoi(q.Get("offset")); err == nil && offset > 0 {
-			params.Set("timeOffset", strconv.Itoa(offset))
-		}
-	}
-	s.relay(w, r, "stream", params, "")
+	s.relay(w, r, "stream", streamParams(id, q), "")
 }
 
 // handleDownload sends the original file of a song the user played in the last 24 hours.

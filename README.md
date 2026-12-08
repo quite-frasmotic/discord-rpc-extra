@@ -18,7 +18,7 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 - Shows currently playing track with title, artist, and album art
 - Pause state with pause icon overlay and "paused for" elapsed timer
 - Playback rate-aware timestamps (correct elapsed/remaining for audiobooks at 2x, etc.)
-- Optional share link-through: clicking the artwork, title or artist creates a 24-hour Navidrome share for the track and opens it (needs the bundled [discord-rpc-sharing](share-service/README.md))
+- Optional song pages: clicking the artwork, title or artist opens a page that plays the track, valid for 24 hours (needs the bundled [discord-rpc-sharing](share-service/README.md))
 - Clickable track title and artist name link to Spotify (direct track link via [ListenBrainz](https://listenbrainz.org), falls back to Spotify search)
 - Clickable album art links to the Spotify track page
 - Customizable activity name: "Navidrome" is default, but can be configured to display track title, artist, or album
@@ -165,11 +165,11 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC
 
 #### Share Service URL / Secret
 
-- **What it does**: When both are set, clicking the artwork, track title or artist in Discord opens a Navidrome share of that track that expires after 24 hours. This replaces the Spotify links.
-- **How it works**: The plugin links to the [discord-rpc-sharing](share-service/README.md) with a signed URL; the service creates the share when the link is opened and redirects to it. Navidrome needs `ND_ENABLESHARING=true`. The plugin itself makes no requests to the service.
+- **What it does**: When both are set, clicking the artwork, track title or artist in Discord opens a song page for that track, served by the share service and valid for 24 hours. This replaces the Spotify links.
+- **How it works**: The plugin links to [discord-rpc-sharing](share-service/README.md) with signed URLs that expire after 24 hours; the service plays the track from Navidrome. The plugin itself makes no requests to the service.
 
 #### Play on Navidrome / Listen Along buttons
-- **Play on Navidrome** (on by default): opens the same 24-hour share as clicking the activity
+- **Play on Navidrome** (on by default): opens the same song page as clicking the activity
 - **Listen Along** (off by default): opens a page that plays your current song from the same position and follows song changes and pauses. Anyone who can see your activity can listen. Links work for 24 hours, so turning this off does not revoke links already sent until they expire.
 
 #### Enable Spotify Link-through

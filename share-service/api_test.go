@@ -11,7 +11,7 @@ import (
 )
 
 func TestListenLinkAPI(t *testing.T) {
-	srv, _ := setup(t, &fakeNavidrome{}, time.Second)
+	srv, _ := setup(t, &fakeNavidrome{})
 	call := func(method, target, body, contentType string, header map[string]string) (int, map[string]any) {
 		req := httptest.NewRequest(method, target, strings.NewReader(body))
 		if contentType != "" {
