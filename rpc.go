@@ -88,6 +88,13 @@ type activity struct {
 	StatusDisplayType int                `json:"status_display_type"`
 	Timestamps        activityTimestamps `json:"timestamps"`
 	Assets            activityAssets     `json:"assets"`
+	Buttons           []string           `json:"buttons,omitempty"` // labels only
+	Metadata          *activityMetadata  `json:"metadata,omitempty"`
+}
+
+// activityMetadata carries the button URLs, in the same order as activity.Buttons.
+type activityMetadata struct {
+	ButtonURLs []string `json:"button_urls"`
 }
 
 type activityTimestamps struct {

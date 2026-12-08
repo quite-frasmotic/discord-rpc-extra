@@ -68,6 +68,8 @@ type Server struct {
 
 	mu   sync.Mutex
 	jobs map[string]*job
+
+	listen listenState
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
@@ -83,6 +85,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/t/"):
 		s.handleTrack(w, r, strings.TrimPrefix(p, "/t/"))
+	case strings.HasPrefix(p, "/l/"):
+		s.handleListen(w, r, strings.TrimPrefix(p, "/l/"))
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}

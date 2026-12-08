@@ -12,6 +12,21 @@ When someone opens the link, the service creates a Navidrome share for that trac
 - An existing share is reused while it has more than an hour left, so repeated clicks don't pile up shares.
 - `HEAD` requests and link unfurlers (Discordbot etc.) never create shares.
 
+## Listen along
+
+`/l/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with Pause/Play and Song page buttons,
+a history of what you heard and an ASCII visualiser (bars, tunnel or cosmos: click it for arrows
+that switch style). The signature covers the user and the expiry
+(24 hours).
+
+- Position and pause state come from `getNowPlaying`, so the player must report playback to
+  Navidrome, and the service account must have access to the same libraries.
+- Audio is the original file (`format=raw`), relayed through this service, so each listener costs
+  that bandwidth twice (Navidrome to service, service to listener). If a browser cannot decode the
+  file, it asks for FLAC, then 320 kbps MP3 (Navidrome may substitute its default format if one is not configured); transcoding needs ffmpeg on the Navidrome host.
+- Only the song being played (and, for a minute, the one before) can be fetched through a link.
+- Browsers may require a click on **Join** before playing sound.
+
 ## Setup
 
 1. Navidrome must have sharing enabled: `ND_ENABLESHARING=true`. Set `ND_SHAREURL` if Navidrome
@@ -26,6 +41,9 @@ When someone opens the link, the service creates a Navidrome share for that trac
    | `NAVIDROME_USER` / `NAVIDROME_PASSWORD` | the service account |
    | `SHARE_SECRET` | long random string, also entered in the plugin |
    | `LISTEN_ADDR` | default `:8080` |
+
+   The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
+   To build it yourself:
 
    ```sh
    docker build -t discord-rpc-sharing . && docker run -d -p 8080:8080 --env-file .env discord-rpc-sharing

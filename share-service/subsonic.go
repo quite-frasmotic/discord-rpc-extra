@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -41,6 +42,33 @@ func (c *subsonicClient) query(params url.Values) url.Values {
 	return q
 }
 
+// open requests an API method and returns the raw response; the caller closes its body.
+// rangeHeader, if set, is sent as the Range header.
+func (c *subsonicClient) open(ctx context.Context, method string, params url.Values, rangeHeader string) (*http.Response, error) {
+	u := fmt.Sprintf("%s/rest/%s?%s", c.BaseURL, method, c.query(params).Encode())
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%s: invalid Navidrome URL", method)
+	}
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	hc := c.HTTP
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	res, err := hc.Do(req)
+	if err != nil {
+		// Drop the URL from the error: it carries the authentication token, and errors are logged.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	return res, nil
+}
+
 // call runs an API method and decodes the "subsonic-response" object into out (may be nil).
 func (c *subsonicClient) call(ctx context.Context, method string, params url.Values, out any) error {
 	timeout := c.Timeout
@@ -50,18 +78,9 @@ func (c *subsonicClient) call(ctx context.Context, method string, params url.Val
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	u := fmt.Sprintf("%s/rest/%s?%s", c.BaseURL, method, c.query(params).Encode())
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	res, err := c.open(ctx, method, params, "")
 	if err != nil {
-		return fmt.Errorf("%s: %w", method, err)
-	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	res, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("%s: %w", method, err)
+		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {

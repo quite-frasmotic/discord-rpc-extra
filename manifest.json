@@ -68,6 +68,16 @@
           "description": "Template for the activity name. Available placeholders: {track}, {artist}, {artists}, {album}",
           "default": "{artist} - {track}"
         },
+        "memberlist": {
+          "type": "string",
+          "title": "Member List Display",
+          "description": "Choose which line of the activity Discord shows in the member list",
+          "enum": [
+            "Artist",
+            "Track"
+          ],
+          "default": "Artist"
+        },
         "caaenabled": {
           "type": "boolean",
           "title": "Use artwork from Cover Art Archive (for MusicBrainz-tagged music)",
@@ -89,6 +99,18 @@
           "type": "string",
           "title": "Share Service Secret",
           "description": "Shared secret used to sign links. Must match SHARE_SECRET of the discord-rpc-sharing service."
+        },
+        "playbutton": {
+          "type": "boolean",
+          "title": "Show \"Play on Navidrome\" button",
+          "description": "Adds a button that opens a 24-hour Navidrome share of the track. Needs the Share Service.",
+          "default": true
+        },
+        "listenalong": {
+          "type": "boolean",
+          "title": "Show \"Listen Along\" button",
+          "description": "Adds a button to a page that plays what you are playing, in sync. Anyone who can see your activity can listen. Needs the Share Service.",
+          "default": false
         },
         "spotifylinks": {
           "type": "boolean",
@@ -158,6 +180,13 @@
         },
         {
           "type": "Control",
+          "scope": "#/properties/memberlist",
+          "options": {
+            "format": "radio"
+          }
+        },
+        {
+          "type": "Control",
           "scope": "#/properties/caaenabled"
         },
         {
@@ -178,6 +207,14 @@
           "options": {
             "format": "password"
           }
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/playbutton"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/listenalong"
         },
         {
           "type": "Control",

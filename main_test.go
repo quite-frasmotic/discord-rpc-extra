@@ -141,6 +141,7 @@ var _ = Describe("discordPlugin", func() {
 			pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
+			pdk.PDKMock.On("GetConfig", memberListKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 		}
@@ -190,6 +191,7 @@ var _ = Describe("discordPlugin", func() {
 				Expect(err).ToNot(HaveOccurred())
 
 				Expect(sentPayload).ToNot(ContainSubstring(`"small_image"`))
+				Expect(sentPayload).ToNot(ContainSubstring(`"buttons"`))
 				Expect(sentPayload).To(ContainSubstring(`"start":`))
 				Expect(sentPayload).To(ContainSubstring(`"end":`))
 			})
@@ -257,8 +259,11 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", memberListKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://share.example.com/", true)
 				pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("s3cret", true)
+				pdk.PDKMock.On("GetConfig", playButtonKey).Return("", false)
+				pdk.PDKMock.On("GetConfig", listenAlongKey).Return("", false)
 
 				setupConnectMocks()
 				setupImageMocks()
@@ -274,8 +279,33 @@ var _ = Describe("discordPlugin", func() {
 				Expect(sentPayload).To(ContainSubstring(`"details_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"state_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"large_url":"` + link + `"`))
+				Expect(sentPayload).To(ContainSubstring(`"buttons":["Play on Navidrome"]`))
+				Expect(sentPayload).To(ContainSubstring(`"metadata":{"button_urls":["` + link + `"]}`))
 				Expect(sentPayload).ToNot(ContainSubstring("spotify"))
 			})
+		})
+
+		DescribeTable("activity buttons",
+			func(play, listen string, expected []string) {
+				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://share.example.com", true)
+				pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("s3cret", true)
+				pdk.PDKMock.On("GetConfig", playButtonKey).Return(play, play != "")
+				pdk.PDKMock.On("GetConfig", listenAlongKey).Return(listen, listen != "")
+
+				labels, urls := resolveButtons("testuser", 1000, baseRequest("playing").Track)
+				Expect(labels).To(Equal(expected))
+				Expect(urls).To(HaveLen(len(expected)))
+			},
+			Entry("play button only by default", "", "", []string{"Play on Navidrome"}),
+			Entry("both", "true", "true", []string{"Play on Navidrome", "Listen Along"}),
+			Entry("listen along only", "false", "true", []string{"Listen Along"}),
+			Entry("none", "false", "false", nil),
+		)
+
+		// Same value as TestListenSignatureKnownAnswer in the share service: both sides must agree.
+		It("signs listen along links with an expiry", func() {
+			Expect(listenLinkURL("https://s.example.com/", "secret", "alice", 1700000000)).To(Equal(
+				"https://s.example.com/l/alice?exp=1700000000&sig=299d36940a6860d0b00f7aa49e7937e0"))
 		})
 
 		Context("expired state", func() {
@@ -292,12 +322,13 @@ var _ = Describe("discordPlugin", func() {
 		})
 
 		DescribeTable("activity name configuration",
-			func(configValue string, configExists bool, expectedName string, expectedDisplayType int) {
+			func(configValue string, configExists bool, expectedName string) {
 				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
 				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return(configValue, configExists)
+				pdk.PDKMock.On("GetConfig", memberListKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 
@@ -312,13 +343,22 @@ var _ = Describe("discordPlugin", func() {
 				err := plugin.PlaybackReport(baseRequest("playing"))
 				Expect(err).ToNot(HaveOccurred())
 				Expect(sentPayload).To(ContainSubstring(fmt.Sprintf(`"name":"%s"`, expectedName)))
-				Expect(sentPayload).To(ContainSubstring(fmt.Sprintf(`"status_display_type":%d`, expectedDisplayType)))
 			},
-			Entry("defaults to Navidrome when not configured", "", false, "Navidrome", 2),
-			Entry("defaults to Navidrome with explicit default value", "Default", true, "Navidrome", 2),
-			Entry("uses track title when configured", "Track", true, "Test Song", 0),
-			Entry("uses track album when configured", "Album", true, "Test Album", 0),
-			Entry("uses track artist when configured", "Artist", true, "Test Artist", 0),
+			Entry("defaults to Navidrome when not configured", "", false, "Navidrome"),
+			Entry("defaults to Navidrome with explicit default value", "Default", true, "Navidrome"),
+			Entry("uses track title when configured", "Track", true, "Test Song"),
+			Entry("uses track album when configured", "Album", true, "Test Album"),
+			Entry("uses track artist when configured", "Artist", true, "Test Artist"),
+		)
+
+		DescribeTable("member list configuration",
+			func(configValue string, expectedDisplayType int) {
+				pdk.PDKMock.On("GetConfig", memberListKey).Return(configValue, configValue != "")
+				Expect(resolveStatusDisplayType()).To(Equal(expectedDisplayType))
+			},
+			Entry("defaults to the artist line", "", statusDisplayState),
+			Entry("shows the track line", "Track", statusDisplayDetails),
+			Entry("shows the artist line", "Artist", statusDisplayState),
 		)
 
 		DescribeTable("custom activity name template",
@@ -328,6 +368,7 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return("Custom", true)
+				pdk.PDKMock.On("GetConfig", memberListKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameTemplateKey).Return(template, templateExists)
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)

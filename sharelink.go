@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
@@ -31,6 +32,43 @@ func shareLinkURL(baseURL, secret, trackID string) string {
 		return ""
 	}
 	return baseURL + "/t/" + url.PathEscape(trackID) + "?sig=" + shareSignature(secret, trackID)
+}
+
+// listenLinkTTL is how long a listen along link works, like the 24-hour shares.
+const listenLinkTTL = 24 * 60 * 60
+
+// listenLinkURL builds the signed listen along link for a user, valid until exp (Unix seconds),
+// or "" when the service is not configured.
+func listenLinkURL(baseURL, secret, username string, exp int64) string {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if baseURL == "" || secret == "" || username == "" {
+		return ""
+	}
+	e := strconv.FormatInt(exp, 10)
+	return baseURL + "/l/" + url.PathEscape(username) + "?exp=" + e + "&sig=" + shareSignature(secret, "listen:"+username+":"+e)
+}
+
+// resolveButtons returns the activity buttons enabled in the configuration. Both need the share
+// service. Discord allows two.
+func resolveButtons(username string, now int64, track scrobbler.TrackInfo) (labels, urls []string) {
+	add := func(label, link string) {
+		// A button without a usable URL is useless
+		if link != "" && truncateURL(link) != "" {
+			labels, urls = append(labels, label), append(urls, link)
+		}
+	}
+	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
+	if baseURL == "" {
+		return nil, nil
+	}
+	secret, _ := pdk.GetConfig(shareServiceSecretKey)
+	if option, _ := pdk.GetConfig(playButtonKey); option != "false" {
+		add(playButtonLabel, shareLinkURL(baseURL, secret, track.ID))
+	}
+	if option, _ := pdk.GetConfig(listenAlongKey); option == "true" {
+		add(listenButtonLabel, listenLinkURL(baseURL, secret, username, now+listenLinkTTL))
+	}
+	return labels, urls
 }
 
 // resolveShareLink returns the discord-rpc-sharing link for the track from plugin configuration.

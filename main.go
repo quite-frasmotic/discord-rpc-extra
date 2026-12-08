@@ -27,6 +27,9 @@ const (
 	usersKey                = "users"
 	activityNameKey         = "activityname"
 	activityNameTemplateKey = "activitynametemplate"
+	memberListKey           = "memberlist"
+	playButtonKey           = "playbutton"
+	listenAlongKey          = "listenalong"
 	spotifyLinksKey         = "spotifylinks"
 	caaEnabledKey           = "caaenabled"
 	uguuEnabledKey          = "uguuenabled"
@@ -56,6 +59,12 @@ const (
 	activityNameArtist  = "Artist"
 	activityNameAlbum   = "Album"
 	activityNameCustom  = "Custom"
+)
+
+// Activity button labels.
+const (
+	playButtonLabel   = "Play on Navidrome"
+	listenButtonLabel = "Listen Along"
 )
 
 // userToken represents a user-token mapping from the config
@@ -187,8 +196,6 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		return err
 	}
 
-	activityName, statusDisplayType := resolveActivityName(input.Track)
-
 	spotifyURL, artistSearchURL := resolveLinks(input.Track)
 
 	rate := input.PlaybackRate
@@ -210,18 +217,24 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		LargeURL:   spotifyURL,
 	}
 
-	return rpc.sendActivity(clientID, input.Username, userToken, activity{
+	act := activity{
 		Application:       clientID,
-		Name:              activityName,
+		Name:              resolveActivityName(input.Track),
 		Type:              2,
 		Details:           input.Track.Title,
 		DetailsURL:        spotifyURL,
 		State:             input.Track.Artist,
 		StateURL:          artistSearchURL,
-		StatusDisplayType: statusDisplayType,
+		StatusDisplayType: resolveStatusDisplayType(),
 		Timestamps:        ts,
 		Assets:            assets,
-	})
+	}
+	if labels, urls := resolveButtons(input.Username, input.Timestamp, input.Track); len(labels) > 0 {
+		act.Buttons = labels
+		act.Metadata = &activityMetadata{ButtonURLs: urls}
+	}
+
+	return rpc.sendActivity(clientID, input.Username, userToken, act)
 }
 
 func (p *discordPlugin) handleStopped(input scrobbler.PlaybackReportRequest) error {
@@ -259,15 +272,15 @@ func connectUser(username string) (clientID, token string, err error) {
 	return clientID, token, nil
 }
 
-func resolveActivityName(track scrobbler.TrackInfo) (string, int) {
+func resolveActivityName(track scrobbler.TrackInfo) string {
 	activityNameOption, _ := pdk.GetConfig(activityNameKey)
 	switch activityNameOption {
 	case activityNameTrack:
-		return track.Title, statusDisplayName
+		return track.Title
 	case activityNameAlbum:
-		return track.Album, statusDisplayName
+		return track.Album
 	case activityNameArtist:
-		return track.Artist, statusDisplayName
+		return track.Artist
 	case activityNameCustom:
 		template, _ := pdk.GetConfig(activityNameTemplateKey)
 		if template != "" {
@@ -285,10 +298,19 @@ func resolveActivityName(track scrobbler.TrackInfo) (string, int) {
 				"{artists}", artists,
 				"{album}", track.Album,
 			)
-			return r.Replace(template), statusDisplayName
+			return r.Replace(template)
 		}
 	}
-	return "Navidrome", statusDisplayDetails
+	return "Navidrome"
+}
+
+// resolveStatusDisplayType picks the activity line shown in the member list: the track title
+// line or, by default, the artist line.
+func resolveStatusDisplayType() int {
+	if option, _ := pdk.GetConfig(memberListKey); option == activityNameTrack {
+		return statusDisplayDetails
+	}
+	return statusDisplayState
 }
 
 // resolveLinks returns the (track/album URL, artist URL) for the activity. When the

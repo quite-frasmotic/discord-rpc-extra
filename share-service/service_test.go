@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,13 @@ type fakeNavidrome struct {
 	expires []int64
 	failAll bool
 	delay   time.Duration
+	stream  url.Values // parameters of the last stream request
+}
+
+func (f *fakeNavidrome) streamed() url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stream
 }
 
 func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +44,20 @@ func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case f.failAll:
 		w.Write([]byte(`{"subsonic-response":{"status":"failed","error":{"message":"sharing disabled"}}}`))
+	case strings.HasSuffix(r.URL.Path, "/getNowPlaying"):
+		w.Write([]byte(`{"subsonic-response":{"status":"ok","nowPlaying":{"entry":[` +
+			`{"id":"bobsong","username":"bob","state":"playing"},` +
+			`{"id":"paused1","username":"alice","state":"paused"},` +
+			`{"id":"playing1","username":"alice","state":"playing","positionMs":5000,"playbackRate":1,"coverArt":"c1"}]}}}`))
+	case strings.HasSuffix(r.URL.Path, "/stream"):
+		f.mu.Lock()
+		f.stream = q
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "audio/flac")
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader("0123456789"))
+	case strings.HasSuffix(r.URL.Path, "/getCoverArt"):
+		w.Header().Set("Content-Type", "image/png")
+		w.Write([]byte("png"))
 	case strings.HasSuffix(r.URL.Path, "/getSong"):
 		w.Write([]byte(`{"subsonic-response":{"status":"ok","song":{"id":"` + q.Get("id") + `","title":"Test Song","artist":"Test Artist"}}}`))
 	case strings.HasSuffix(r.URL.Path, "/createShare"):
