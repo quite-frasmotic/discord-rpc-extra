@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// The listen along page's font, Hactor (https://github.com/dqisme/Hactor; MIT licence, see
-// fonts/LICENSE), converted to WOFF2.
+// The listen along page's fonts, as WOFF2: Hactor (https://github.com/dqisme/Hactor; MIT licence, see
+// fonts/LICENSE-Hactor) for the page, and JetBrains Mono (SIL Open Font License, see
+// fonts/OFL-JetBrainsMono.txt) for the visualiser, cut down to printable ASCII without ligatures.
 //
 //go:embed fonts/*.woff2
 var fonts embed.FS

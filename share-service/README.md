@@ -28,8 +28,10 @@ the expiry (24 hours).
   The Download buttons serve the original file of songs the user played in the last 24 hours
   (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
-- The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence, `fonts/LICENSE`),
-  served by this service.
+- The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence,
+  `fonts/LICENSE-Hactor`) and the visualiser [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
+  (SIL OFL, `fonts/OFL-JetBrainsMono.txt`), both served by this service.
+- Media keys play and pause the page like its buttons do.
 
 ## HTTP API and Apple Shortcut
 

@@ -117,11 +117,14 @@ func TestListenAlong(t *testing.T) {
 
 func TestFonts(t *testing.T) {
 	srv, _ := setup(t, &fakeNavidrome{}, time.Second)
+	if w := get(srv, "GET", "/fonts/JetBrainsMono-ASCII.woff2", ""); w.Code != 200 || !strings.HasPrefix(w.Body.String(), "wOF2") {
+		t.Fatalf("visualiser font: %d", w.Code)
+	}
 	w := get(srv, "GET", "/fonts/Hactor-Regular.woff2", "")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" || !strings.HasPrefix(w.Body.String(), "wOF2") {
 		t.Fatalf("font: %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	for _, target := range []string{"/fonts/LICENSE", "/fonts/../service.go", "/fonts/", "/fonts/nope.woff2"} {
+	for _, target := range []string{"/fonts/LICENSE-Hactor", "/fonts/../service.go", "/fonts/", "/fonts/nope.woff2"} {
 		if w := get(srv, "GET", target, ""); w.Code != http.StatusNotFound {
 			t.Errorf("%s: got %d, want 404", target, w.Code)
 		}

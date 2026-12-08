@@ -12,19 +12,21 @@ const listenPage = `<!doctype html>
 <title>Listen along</title>
 <link id="icon" rel="icon" href="data:,">
 <style>
+@font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono-ASCII.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Regular.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Italic.woff2") format("woff2"); font-style: italic; font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
 :root { color-scheme: dark; --bg: #0b0e13; --fg: #e6edf3; --accent: #03f807; --bad: #f85149; --line: rgba(230, 237, 243, .3); }
 body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; transition: background-color 2s; }
-h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+/* The title may use the whole width of the window; on phones that is the page width anyway. */
+h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; width: calc(100vw - 2rem); margin: 0 0 0 calc(50% - 50vw + 1rem); overflow-wrap: anywhere; }
 h1, #artist, .state, summary { text-align: center; }
 .state { color: var(--accent); font-weight: 600; }
 .state.bad { color: var(--bad); }
 .state, button, .button, summary { text-transform: lowercase; }
 .visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 .5rem; }
-#vis { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
+#vis { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
 .timeline { padding-top: .25rem; margin-bottom: 1.75rem; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
 .inline { border: none; padding: 0; white-space: pre; }
 .timeline .accent, #quieter, #louder { color: var(--accent); }
@@ -196,6 +198,11 @@ function show(next) {
       $("download").href = endpoint("download", { id: song.id });
       $("download").textContent = downloadLabel(song.size);
       $("icon").href = endpoint("art", { id: song.id }); // the tab icon is the song's cover
+      if ("mediaSession" in navigator && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: song.title, artist: song.artist, album: song.album, artwork: [{ src: $("icon").href, sizes: "160x160" }],
+        });
+      }
       newSky(song.id);
       if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
       if (stopped) disconnect();
@@ -240,17 +247,28 @@ $("join").addEventListener("click", () => {
   describe();
 });
 document.addEventListener("click", () => startVisualiser());
-$("toggle").addEventListener("click", () => {
-  stopped = !stopped;
+$("toggle").addEventListener("click", () => setStopped(!stopped));
+
+function setStopped(on) {
+  stopped = on;
   if (stopped) {
     disconnect();
-  } else {
+  } else if (song) {
     seekedAt = 0;
     load(); // a fresh connection, then sync catches up to the current position
     play();
   }
   describe();
-});
+}
+
+// Media keys and the system's media controls work like the page's own buttons. Seeking and skipping
+// stay off: the page follows someone else's playback.
+if ("mediaSession" in navigator) {
+  const handle = (action, handler) => { try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {} };
+  handle("play", () => { if (blocked) $("join").click(); else setStopped(false); });
+  handle("pause", () => setStopped(true));
+  handle("stop", () => setStopped(true));
+}
 
 // Listening history: the songs actually heard on this page, kept for this tab.
 const historyKey = "history:" + base;
