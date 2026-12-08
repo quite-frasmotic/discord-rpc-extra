@@ -15,13 +15,16 @@ const listenPage = `<!doctype html>
 :root { color-scheme: light dark; --bg:#fff; --fg:#1f2328; --ok:#1a7f37; --bad:#cf222e; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --ok:#3fb950; --bad:#f85149; } }
 body { font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; }
-.head { display: flex; align-items: center; gap: .75rem; }
+.head { display: flex; align-items: center; justify-content: center; gap: .75rem; }
+#artist, .state, h1, h2 { text-align: center; }
 h1 { font-size: 1.5rem; line-height: 1.5; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #art { width: 2.25rem; height: 2.25rem; object-fit: cover; flex: none; }
 .state { color: var(--ok); font-weight: 600; }
 .state.bad { color: var(--bad); }
-.visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0; }
-#vis { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(14px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; }
+.visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 .5rem; }
+#vis, #progress { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(14px, 2.6vw); line-height: 1.1; margin: 0; }
+#vis { cursor: pointer; }
+#progress { text-align: center; margin-bottom: 2rem; }
 .arrow { font-family: ui-monospace, Menlo, Consolas, monospace; border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
 .actions { display: flex; justify-content: center; gap: .75rem; }
@@ -29,6 +32,8 @@ button, .button { font: inherit; color: inherit; background: none; border: 1px s
 [hidden] { display: none !important; }
 h2 { font-size: 1rem; margin-top: 3rem; }
 ol { padding-left: 1.5rem; }
+li { margin: .4rem 0; }
+li .button { float: right; margin-left: .75rem; padding: 0 .6rem; font-size: .85rem; }
 </style></head><body>
 <div class="head"><img id="art" alt="" hidden><h1 id="title">Listen along</h1></div>
 <p id="artist"></p>
@@ -38,10 +43,12 @@ ol { padding-left: 1.5rem; }
 <pre id="vis" role="button" tabindex="0" aria-expanded="false"></pre>
 <button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
 </div>
+<pre id="progress" aria-hidden="true"></pre>
 <div class="actions">
 <button id="join" hidden>Join</button>
 <button id="toggle" hidden>Pause</button>
 <a id="songpage" class="button" target="_blank" rel="noopener" hidden>Song page</a>
+<a id="download" class="button" download hidden>Download</a>
 </div>
 <h2>Listening history</h2>
 <ol id="history"></ol>
@@ -77,8 +84,35 @@ function describe() {
   if (!song) return setState("Nothing is playing right now");
   if (blocked) return setState("Press Join to hear it");
   if (stopped) return setState("Press Play to listen along again");
-  const how = MODES[mode] === "raw" ? "original quality" : "converted for this browser";
-  setState((song.paused ? "Paused" : "Listening along") + " (" + how + ")");
+  const how = MODES[mode] === "raw" ? quality(song) || "original quality" : "converted for this browser";
+  setState((song.paused ? "Paused" : "Listening along") + " - " + how);
+}
+
+// For example FLAC/96kHz/900kbps.
+function quality(s) {
+  const parts = [];
+  if (s.suffix) parts.push(s.suffix.toUpperCase());
+  if (s.samplingRate) parts.push(+(s.samplingRate / 1000).toFixed(1) + "kHz");
+  if (s.bitRate) parts.push(s.bitRate + "kbps");
+  return parts.join("/");
+}
+
+const size = bytes => bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1e3)) + " KB";
+const downloadLabel = bytes => bytes ? "Download - " + size(bytes) : "Download";
+
+function clockText(seconds) {
+  return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+}
+
+// A text progress bar as wide as the visualiser.
+function progress() {
+  const length = song && song.duration ? song.duration : 0;
+  const at = length ? Math.min(length, Math.max(0, target())) : 0;
+  const left = length ? clockText(at) : "-:--", right = length ? clockText(length) : "-:--";
+  const width = COLS - left.length - right.length - 4;
+  const filled = Math.round(at / (length || 1) * width);
+  const bar = filled > 0 ? "=".repeat(filled - 1) + (filled < width ? ">" : "=") : "";
+  return left + " [" + bar + ".".repeat(width - filled) + "] " + right;
 }
 
 function load() {
@@ -133,7 +167,7 @@ function show(next) {
     mode = 0;
     seekedAt = 0;
     $("art").hidden = true;
-    $("songpage").hidden = !song;
+    $("songpage").hidden = $("download").hidden = !song;
     $("title").textContent = song ? song.title : "Listen along";
     $("artist").textContent = song ? song.artist : "";
     document.title = song ? song.artist + " - " + song.title : "Listen along";
@@ -142,6 +176,8 @@ function show(next) {
       disconnect();
     } else {
       $("songpage").href = song.songPage;
+      $("download").href = endpoint("download", { id: song.id });
+      $("download").textContent = downloadLabel(song.size);
       $("art").src = $("icon").href = endpoint("art", { id: song.id }); // the tab icon is the cover too
       if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
       if (stopped) disconnect();
@@ -208,7 +244,12 @@ function renderHistory() {
   $("history").replaceChildren(...heard.slice().reverse().map(h => {
     const item = document.createElement("li");
     item.value = h.n;
-    item.textContent = h.time + "  " + h.artist + " - " + h.title;
+    const save = document.createElement("a");
+    save.className = "button";
+    save.download = "";
+    save.href = endpoint("download", { id: h.id });
+    save.textContent = downloadLabel(h.size);
+    item.append(save, h.time + "  " + h.artist + " - " + h.title);
     return item;
   }));
 }
@@ -216,7 +257,7 @@ function renderHistory() {
 audio.addEventListener("playing", () => {
   const last = heard[heard.length - 1];
   if (!song || (last && last.id === song.id)) return;
-  heard.push({ n: last ? last.n + 1 : 1, id: song.id, title: song.title, artist: song.artist,
+  heard.push({ n: last ? last.n + 1 : 1, id: song.id, title: song.title, artist: song.artist, size: song.size,
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
   heard = heard.slice(-200);
   try { sessionStorage.setItem(historyKey, JSON.stringify(heard)); } catch (e) {}
@@ -376,6 +417,7 @@ function draw() {
   lastDraw = now;
   clock += dt;
   vis.textContent = STYLES[NAMES[style]](dt);
+  $("progress").textContent = progress();
 }
 
 function labelVisualiser() {

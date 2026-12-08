@@ -82,4 +82,35 @@ func TestListenAlong(t *testing.T) {
 	if w := do(listenLink("alice", "art", exp, "&id=playing1"), ""); w.Code != 200 || w.Body.String() != "png" {
 		t.Errorf("art: %d %q", w.Code, w.Body)
 	}
+	if !strings.Contains(body, `"bitRate":900,"samplingRate":96000,"size":10`) {
+		t.Errorf("state lacks quality: %s", body)
+	}
+
+	// Downloads: the original file under a readable name, for songs played in the last 24 hours.
+	w = do(listenLink("alice", "download", exp, "&id=playing1"), "")
+	if w.Code != 200 || w.Body.String() != "0123456789" || w.Header().Get("Content-Disposition") != `attachment; filename*=utf-8''%C3%84rtist%20-%20Song_One.flac` {
+		t.Errorf("download: %d %q %q", w.Code, w.Body, w.Header().Get("Content-Disposition"))
+	}
+	if got := f.streamed(); got.Get("format") != "raw" {
+		t.Errorf("download not original: %v", got)
+	}
+	if w := do(listenLink("alice", "download", exp, "&id=bobsong"), ""); w.Code != http.StatusForbidden {
+		t.Errorf("other user's song: %d", w.Code)
+	}
+	later := time.Now().Add(2 * time.Hour)
+	srv.now = func() time.Time { return later }
+	srv.listen.entries[2].ID = "playing2" // alice moved on
+	srv.listen.fetched = later
+	exp = later.Add(time.Hour).Unix()
+	if w := do(listenLink("alice", "download", exp, "&id=playing1"), ""); w.Code != 200 {
+		t.Errorf("earlier song: %d", w.Code)
+	}
+	if w := do(listenLink("alice", "audio", exp, "&id=playing1"), ""); w.Code != http.StatusForbidden {
+		t.Errorf("earlier song still streams: %d", w.Code)
+	}
+	later = later.Add(25 * time.Hour)
+	srv.listen.fetched = later
+	if w := do(listenLink("alice", "download", later.Add(time.Hour).Unix(), "&id=playing1"), ""); w.Code != http.StatusForbidden {
+		t.Errorf("day-old song: %d", w.Code)
+	}
 }

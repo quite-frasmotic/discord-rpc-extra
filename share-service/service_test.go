@@ -48,7 +48,7 @@ func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"subsonic-response":{"status":"ok","nowPlaying":{"entry":[` +
 			`{"id":"bobsong","username":"bob","state":"playing"},` +
 			`{"id":"paused1","username":"alice","state":"paused"},` +
-			`{"id":"playing1","username":"alice","state":"playing","positionMs":5000,"playbackRate":1,"coverArt":"c1"}]}}}`))
+			`{"id":"playing1","title":"Song/One","artist":"Ärtist","suffix":"flac","bitRate":900,"samplingRate":96000,"size":10,"username":"alice","state":"playing","positionMs":5000,"playbackRate":1,"coverArt":"c1"}]}}}`))
 	case strings.HasSuffix(r.URL.Path, "/stream"):
 		f.mu.Lock()
 		f.stream = q

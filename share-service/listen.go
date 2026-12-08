@@ -4,6 +4,7 @@
 //	/listen/<user>/state?exp=&sig=  what the user is playing, from Navidrome's getNowPlaying
 //	/listen/<user>/audio?...&id=    the audio of that song, relayed from Navidrome
 //	/listen/<user>/art?...&id=      its cover art
+//	/listen/<user>/download?...&id= the original file, as a download
 package main
 
 import (
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +26,7 @@ import (
 const (
 	nowPlayingTTL = time.Second      // listeners share one getNowPlaying answer for this long
 	seenGrace     = 60 * time.Second // audio and art stay available this long after a song change
+	downloadTTL   = 24 * time.Hour   // songs stay downloadable this long after they were played
 	coverArtSize  = "160"
 )
 
@@ -42,6 +45,9 @@ type nowPlayingEntry struct {
 	Duration     int     `json:"duration"`
 	Suffix       string  `json:"suffix"`
 	ContentType  string  `json:"contentType"`
+	BitRate      int     `json:"bitRate"`      // kbps
+	SamplingRate int     `json:"samplingRate"` // Hz
+	Size         int64   `json:"size"`         // bytes
 	Username     string  `json:"username"`
 	State        string  `json:"state"`
 	PositionMs   int64   `json:"positionMs"`
@@ -50,6 +56,7 @@ type nowPlayingEntry struct {
 
 type seenSong struct {
 	coverArt string
+	filename string
 	at       time.Time
 }
 
@@ -94,7 +101,7 @@ func (s *Server) current(ctx context.Context, user string) (*nowPlayingEntry, er
 		l.seen = map[string]seenSong{}
 	}
 	for k, v := range l.seen {
-		if now.Sub(v.at) > seenGrace {
+		if now.Sub(v.at) > downloadTTL {
 			delete(l.seen, k)
 		}
 	}
@@ -107,20 +114,34 @@ func (s *Server) current(ctx context.Context, user string) (*nowPlayingEntry, er
 	if found.State != "paused" {
 		found.PositionMs += int64(float64(now.Sub(l.fetched).Milliseconds()) * found.PlaybackRate)
 	}
-	l.seen[user+"\x00"+found.ID] = seenSong{found.CoverArt, now}
+	l.seen[user+"\x00"+found.ID] = seenSong{found.CoverArt, filename(found), now}
 	return found, nil
 }
 
-// recent reports whether the user is playing the song, or was moments ago. Nothing else in the
-// library can be fetched through a listen link.
-func (s *Server) recent(ctx context.Context, user, id string) (seenSong, bool) {
+// filename is the name a downloaded song is saved under.
+func filename(e *nowPlayingEntry) string {
+	name := strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '_'
+		}
+		return r
+	}, strings.TrimSpace(e.Artist+" - "+e.Title))
+	if e.Suffix != "" {
+		name += "." + e.Suffix
+	}
+	return name
+}
+
+// recent reports whether the user played the song within maxAge (or is playing it). Nothing else
+// in the library can be fetched through a listen link.
+func (s *Server) recent(ctx context.Context, user, id string, maxAge time.Duration) (seenSong, bool) {
 	if _, err := s.current(ctx, user); err != nil {
 		log.Printf("[listen %s] %v", user, err)
 	}
 	s.listen.mu.Lock()
 	defer s.listen.mu.Unlock()
 	v, ok := s.listen.seen[user+"\x00"+id]
-	return v, ok
+	return v, ok && s.now().Sub(v.at) <= maxAge
 }
 
 func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest string) {
@@ -153,6 +174,8 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 		s.handleAudio(w, r, user)
 	case "art":
 		s.handleArt(w, r, user)
+	case "download":
+		s.handleDownload(w, r, user)
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}
@@ -173,6 +196,9 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 		Duration     int     `json:"duration"`
 		Suffix       string  `json:"suffix"`
 		ContentType  string  `json:"contentType"`
+		BitRate      int     `json:"bitRate"`
+		SamplingRate int     `json:"samplingRate"`
+		Size         int64   `json:"size"`
 		Paused       bool    `json:"paused"`
 		PositionMs   int64   `json:"positionMs"`
 		PlaybackRate float64 `json:"playbackRate"`
@@ -184,7 +210,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 	if e != nil {
 		res.Song = &song{
 			ID: e.ID, Title: e.Title, Artist: e.Artist, Album: e.Album, Duration: e.Duration,
-			Suffix: e.Suffix, ContentType: e.ContentType, Paused: e.State != "playing",
+			Suffix: e.Suffix, ContentType: e.ContentType, BitRate: e.BitRate, SamplingRate: e.SamplingRate, Size: e.Size,
+			Paused:     e.State != "playing",
 			PositionMs: e.PositionMs, PlaybackRate: e.PlaybackRate,
 			SongPage: "../id/" + e.ID + "?sig=" + signature(s.cfg.Secret, e.ID),
 		}
@@ -200,7 +227,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, user string) {
 	q := r.URL.Query()
 	id := q.Get("id")
-	if _, ok := s.recent(r.Context(), user, id); !ok {
+	if _, ok := s.recent(r.Context(), user, id, seenGrace); !ok {
 		text(w, http.StatusForbidden, "Not playing")
 		return
 	}
@@ -214,21 +241,31 @@ func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, user string
 			params.Set("timeOffset", strconv.Itoa(offset))
 		}
 	}
-	s.relay(w, r, "stream", params)
+	s.relay(w, r, "stream", params, "")
+}
+
+// handleDownload sends the original file of a song the user played in the last 24 hours.
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, user string) {
+	song, ok := s.recent(r.Context(), user, r.URL.Query().Get("id"), downloadTTL)
+	if !ok {
+		text(w, http.StatusForbidden, "No longer available")
+		return
+	}
+	s.relay(w, r, "stream", url.Values{"id": {r.URL.Query().Get("id")}, "format": {"raw"}}, song.filename)
 }
 
 func (s *Server) handleArt(w http.ResponseWriter, r *http.Request, user string) {
-	song, ok := s.recent(r.Context(), user, r.URL.Query().Get("id"))
+	song, ok := s.recent(r.Context(), user, r.URL.Query().Get("id"), seenGrace)
 	if !ok || song.coverArt == "" {
 		text(w, http.StatusNotFound, "Not found")
 		return
 	}
-	s.relay(w, r, "getCoverArt", url.Values{"id": {song.coverArt}, "size": {coverArtSize}})
+	s.relay(w, r, "getCoverArt", url.Values{"id": {song.coverArt}, "size": {coverArtSize}}, "")
 }
 
 // relay copies a binary Navidrome response to the client. Unlike call, it has no timeout: it ends
-// when the listener goes away.
-func (s *Server) relay(w http.ResponseWriter, r *http.Request, method string, params url.Values) {
+// when the listener goes away. With a filename, the browser saves the response under that name.
+func (s *Server) relay(w http.ResponseWriter, r *http.Request, method string, params url.Values, filename string) {
 	res, err := s.navidrome.open(r.Context(), method, params, r.Header.Get("Range"))
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -250,6 +287,9 @@ func (s *Server) relay(w http.ResponseWriter, r *http.Request, method string, pa
 		if v := res.Header.Get(h); v != "" {
 			w.Header().Set(h, v)
 		}
+	}
+	if filename != "" {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

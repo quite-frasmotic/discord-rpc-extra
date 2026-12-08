@@ -24,7 +24,9 @@ that switch style). The signature covers the user and the expiry
 - Audio is the original file (`format=raw`), relayed through this service, so each listener costs
   that bandwidth twice (Navidrome to service, service to listener). If a browser cannot decode the
   file, it asks for FLAC, then 320 kbps MP3 (Navidrome may substitute its default format if one is not configured); transcoding needs ffmpeg on the Navidrome host.
-- Only the song being played (and, for a minute, the one before) can be fetched through a link.
+- Only the song being played (and, for a minute, the one before) can be streamed through a link.
+  The Download buttons serve the original file of songs the user played in the last 24 hours
+  (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
 
 ## Setup
