@@ -9,6 +9,7 @@ package main
 //	/id/<track>/art?...                    its cover art
 //	/id/<track>/download?...               the original file, as a download
 //	/id/<track>/cosmos.png?...             a picture for link previews (preview.go)
+//	/id/<track>/video.mp4?...              a video for link previews (video.go)
 
 import (
 	"context"
@@ -81,6 +82,9 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		return
 	case "cosmos.png":
 		servePreview(w, id, false)
+		return
+	case "video.mp4":
+		s.serveVideo(w, r, id)
 		return
 	case "audio":
 		s.relay(w, r, "stream", streamParams(id, q), "")

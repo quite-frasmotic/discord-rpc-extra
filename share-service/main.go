@@ -11,12 +11,17 @@
 //	API_KEY               optional: turns on the HTTP API for Apple Shortcuts (api.go)
 //	SERVICE_URL           optional: this service's public URL, e.g. https://share.example.com;
 //	                      by default the API works it out from each request
+//	EMBED_MODE            how song page link previews offer the song: video (default; needs ffmpeg),
+//	                      audio-video or audio, as in fxdrome
+//	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 package main
 
 import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -39,12 +44,41 @@ func main() {
 		addr = ":8080"
 	}
 
+	mode := strings.ToLower(get("EMBED_MODE"))
+	switch mode {
+	case "":
+		mode = "video"
+	case "video", "audio-video", "audio":
+	default:
+		log.Fatalf("EMBED_MODE must be video, audio-video or audio, not %q", mode)
+	}
+	videoDir := get("VIDEO_DIR")
+	if videoDir == "" {
+		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
+	}
+	if mode == "video" {
+		if _, err := exec.LookPath("ffmpeg"); err != nil {
+			log.Fatal("EMBED_MODE=video needs ffmpeg")
+		}
+		if err := os.MkdirAll(videoDir, 0o700); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	srv := newServer(
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
+			EmbedMode: mode, VideoDir: videoDir,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)
-	log.Printf("discord-rpc-sharing listening on %s", addr)
+	if mode == "video" {
+		go func() {
+			for ; ; time.Sleep(time.Hour) {
+				srv.videos.cleanVideos()
+			}
+		}()
+	}
+	log.Printf("discord-rpc-sharing listening on %s (previews: %s)", addr, mode)
 	log.Fatal((&http.Server{Addr: addr, Handler: srv, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
 }

@@ -45,9 +45,16 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 
 - **Listen along:** "Listen along", what the user is playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
-- **Song pages:** artist and title, album and length, the song's cosmos, and its audio as
-  `og:audio`, the way fxdrome's `audio` mode does it. Discord documents a player only for direct
-  links to audio files, so try a link in its [Embed Debugger](https://discord.com/developers/embeds).
+- **Song pages:** artist and title, album and length, the song's cosmos, and the song in one of
+  fxdrome's modes, set with `EMBED_MODE`:
+  - `video` (default): an MP4 of the cosmos picture with the song's audio, made by ffmpeg when the
+    link is first previewed (about a second) and kept while links work. Songs are cut at 10
+    minutes; a video over 10 MB is not offered, and the preview shows the picture alone.
+  - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
+    player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
+  - `audio`: the original file as `og:audio`. Discord does not play it.
+
+  Try a link in Discord's [Embed Debugger](https://discord.com/developers/embeds).
 - The picture is the sky the page shows for that song (with the music in full swing), drawn by the
   service: `preview.go` follows the page's script, and a test (it needs Node.js) checks that they
   agree. The glyphs come from the page's fonts, drawn by `fonts/preview-glyphs.py` (needs Pillow).
@@ -75,7 +82,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
 ## Setup
 
 1. Create a Navidrome account for the service. It must be able to see the libraries the songs are in.
-2. Run the service (stdlib only, no dependencies):
+2. Run the service (stdlib only; ffmpeg for video previews, which the image includes):
 
    | Variable | Meaning |
    |---|---|
@@ -85,6 +92,8 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `LISTEN_ADDR` | default `:8080` |
    | `API_KEY` | optional: turns on the HTTP API (see above) |
    | `SERVICE_URL` | optional: this service's public URL, for links the API makes |
+   | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
+   | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
    To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on

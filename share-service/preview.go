@@ -52,11 +52,12 @@ func headTags(tags []metaTag) string {
 	return b.String()
 }
 
-// pictureTags show a cosmos picture large, below the title, with the accent colour down the side.
-func pictureTags(src string, caption bool, alt string) []metaTag {
+// pictureTags show a cosmos picture (large, with the "summary_large_image" card), with the accent
+// colour down the side.
+func pictureTags(src string, caption bool, alt, card string) []metaTag {
 	w, h := previewSize(caption)
 	return []metaTag{
-		{"name", "twitter:card", "summary_large_image"},
+		{"name", "twitter:card", card},
 		{"property", "og:image", src},
 		{"property", "og:image:type", "image/png"},
 		{"property", "og:image:width", strconv.Itoa(w)},
@@ -76,9 +77,12 @@ func joinNonEmpty(sep string, parts ...string) string {
 	return strings.Join(kept, sep)
 }
 
-// songTags describe a song page: the song, its cosmos and, as fxdrome's "audio" mode does, its
-// audio. Discord documents players only for direct links to audio files, so whether it plays this
-// is up to Discord.
+// songTags describe a song page: the song, its cosmos and its audio, in one of fxdrome's modes
+// (EMBED_MODE):
+//
+//	video        an MP4 of the cosmos picture with the song's audio (video.go), which Discord plays
+//	audio-video  the audio file as og:audio and as og:video, with the picture as its first frame
+//	audio        the audio file as og:audio (Discord does not play it)
 func (s *Server) songTags(r *http.Request, id, exp string) string {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second) // bots give up after 10
 	defer cancel()
@@ -93,21 +97,56 @@ func (s *Server) songTags(r *http.Request, id, exp string) string {
 	if info.Duration > 0 {
 		length = fmt.Sprintf("%d:%02d", info.Duration/60, info.Duration%60)
 	}
-	audioType := info.ContentType
+	audio, audioType := page+"/audio"+query, info.ContentType
 	if audioType == "" {
 		audioType = "audio/mpeg"
 	}
+
+	var media []metaTag
+	switch s.cfg.EmbedMode {
+	case "video":
+		if s.videos.ready(id, videoWait) {
+			media = videoTags(page+"/video.mp4"+query, "video/mp4")
+		}
+	case "audio-video":
+		media = append(audioTags(audio, audioType), videoTags(audio, audioType)...)
+	default:
+		media = audioTags(audio, audioType)
+	}
+	kind, card := "music.song", "summary_large_image"
+	if (s.cfg.EmbedMode == "video" || s.cfg.EmbedMode == "audio-video") && media != nil {
+		kind, card = "video.other", "player"
+	}
 	tags := []metaTag{
-		{"property", "og:type", "music.song"},
+		{"property", "og:type", kind},
 		{"property", "og:title", song},
 		{"property", "og:description", joinNonEmpty(" • ", info.Album, length)},
 	}
-	tags = append(tags, pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song))...)
-	return headTags(append(tags,
-		metaTag{"property", "og:audio", page + "/audio" + query},
-		metaTag{"property", "og:audio:secure_url", page + "/audio" + query},
-		metaTag{"property", "og:audio:type", audioType},
-	))
+	tags = append(tags, pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song), card)...)
+	return headTags(append(tags, media...))
+}
+
+func audioTags(src, mime string) []metaTag {
+	return []metaTag{
+		{"property", "og:audio", src},
+		{"property", "og:audio:secure_url", src},
+		{"property", "og:audio:type", mime},
+	}
+}
+
+// videoTags declare the player's size, the picture's, as Discord drops a video it cannot measure.
+func videoTags(src, mime string) []metaTag {
+	w, h := videoSize()
+	return []metaTag{
+		{"property", "og:video", src},
+		{"property", "og:video:url", src},
+		{"property", "og:video:secure_url", src},
+		{"property", "og:video:type", mime},
+		{"property", "og:video:width", strconv.Itoa(w)},
+		{"property", "og:video:height", strconv.Itoa(h)},
+		{"name", "twitter:player:stream", src},
+		{"name", "twitter:player:stream:content_type", mime},
+	}
 }
 
 // listenTags describe a listen along page: what the user is playing, and its cosmos with an
@@ -128,7 +167,7 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 		{"property", "og:description", song},
 	}
 	alt := joinNonEmpty(" ", "The visualiser's cosmos for", song) + `, and "care to listen with me?"`
-	return headTags(append(tags, pictureTags(picture, true, alt)...))
+	return headTags(append(tags, pictureTags(picture, true, alt, "summary_large_image")...))
 }
 
 // servePreview sends the cosmos picture of a song (the empty ID gives the sky the page starts with).

@@ -27,6 +27,8 @@ type config struct {
 	Secret     string
 	APIKey     string // enables the HTTP API (api.go) when set
 	ServiceURL string // this service's public URL, for links the API hands out; optional
+	EmbedMode  string // how song page previews offer the song: video, audio-video or audio (preview.go)
+	VideoDir   string // where videos for previews are kept (video.go)
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -37,10 +39,13 @@ type Server struct {
 
 	listen listenState
 	songs  songCache
+	videos *videoMaker
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
-	return &Server{cfg: cfg, navidrome: nd, now: time.Now}
+	s := &Server{cfg: cfg, navidrome: nd, now: time.Now}
+	s.videos = newVideoMaker(s, cfg.VideoDir)
+	return s
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

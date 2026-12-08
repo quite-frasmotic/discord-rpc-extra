@@ -7,7 +7,9 @@ import (
 	"image/png"
 	"math"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +173,79 @@ func TestPreviewTags(t *testing.T) {
 	page = get(srv, "GET", listenLink("carol", "", exp, ""), bot).Body.String()
 	if !strings.Contains(page, `&amp;id=">`) || strings.Contains(page, "og:description") {
 		t.Errorf("listen page, nothing playing: %s", page[:strings.Index(page, "<title>")])
+	}
+}
+
+// fakeFFmpeg puts an ffmpeg first in PATH that writes "mp4" as its output, or fails.
+func fakeFFmpeg(t *testing.T, fail bool) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nfor last; do :; done\necho mp4 > \"$last\"\n"
+	if fail {
+		script = "#!/bin/sh\necho broken >&2\nexit 1\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestPreviewModes(t *testing.T) {
+	const bot = "Discordbot/2.0"
+	exp := time.Now().Add(time.Hour).Unix()
+	tags := func(srv *Server, id string) string {
+		query := strings.SplitN(srv.songQuery(id, exp), "?", 2)[1]
+		page := get(srv, "GET", "/id/"+id+"?"+query, bot).Body.String()
+		head, _, _ := strings.Cut(page, "<title>")
+		return head
+	}
+	newSrv := func(mode string) *Server {
+		srv, _ := setup(t, &fakeNavidrome{})
+		srv.cfg.ServiceURL, srv.cfg.EmbedMode = "https://share.example.com", mode
+		srv.videos = newVideoMaker(srv, t.TempDir())
+		return srv
+	}
+
+	// audio-video: the audio file as og:video too, played in a player with the picture first.
+	head := tags(newSrv("audio-video"), "track1")
+	for _, want := range []string{`og:audio" content="https://share.example.com/id/track1/audio?`, `og:video" content="https://share.example.com/id/track1/audio?`,
+		`og:video:type" content="audio/flac">`, `twitter:card" content="player">`, `og:type" content="video.other">`, `og:image" content="https://share.example.com/id/track1/cosmos.png?`} {
+		if !strings.Contains(head, want) {
+			t.Errorf("audio-video: no %s in\n%s", want, head)
+		}
+	}
+
+	// video: an MP4 of the picture and the audio, made by ffmpeg.
+	fakeFFmpeg(t, false)
+	srv := newSrv("video")
+	head = tags(srv, "track1")
+	for _, want := range []string{`og:video" content="https://share.example.com/id/track1/video.mp4?`, `og:video:type" content="video/mp4">`, `twitter:card" content="player">`} {
+		if !strings.Contains(head, want) {
+			t.Errorf("video: no %s in\n%s", want, head)
+		}
+	}
+	if strings.Contains(head, "og:audio") {
+		t.Error("video: also og:audio")
+	}
+	query := strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
+	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || w.Body.String() != "mp4\n" {
+		t.Errorf("video: %d %s %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 {
+		t.Errorf("video again: %d", w.Code)
+	}
+	if w := get(newSrv("audio"), "GET", "/id/track1/video.mp4?"+query, ""); w.Code != http.StatusNotFound {
+		t.Errorf("video without video mode: %d", w.Code)
+	}
+
+	// Without a video, the preview has the picture alone.
+	fakeFFmpeg(t, true)
+	srv = newSrv("video")
+	head = tags(srv, "track2")
+	if strings.Contains(head, "og:video") || !strings.Contains(head, `twitter:card" content="summary_large_image">`) {
+		t.Errorf("failed video: %s", head)
+	}
+	query = strings.SplitN(srv.songQuery("track2", exp), "?", 2)[1]
+	if w := get(srv, "GET", "/id/track2/video.mp4?"+query, ""); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("failed video: %d", w.Code)
 	}
 }
