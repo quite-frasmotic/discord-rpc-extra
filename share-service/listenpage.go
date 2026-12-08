@@ -24,8 +24,8 @@ h1, #artist, .state, summary { text-align: center; }
 .state.bad { color: var(--bad); }
 .state, button, .button, summary { text-transform: lowercase; }
 .visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 .5rem; }
-#vis { font-family: inherit; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
-.timeline { margin-bottom: 2rem; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
+#vis { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
+.timeline { padding-top: .25rem; margin-bottom: 1.75rem; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
 .inline { border: none; padding: 0; white-space: pre; }
 .timeline .accent, #quieter, #louder { color: var(--accent); }
 .arrow { border: none; padding: .5rem; visibility: hidden; }
@@ -98,7 +98,7 @@ function describe() {
   $("toggle").hidden = !song || blocked;
   $("toggle").textContent = stopped ? "Play" : "Pause";
   if (!song) return setState("Nothing is playing right now");
-  if (blocked) return setState("Press Join to hear it");
+  if (blocked) return setState("Press Join to listen in");
   if (stopped) return setState("Press Play to listen along again");
   const how = MODES[mode] === "raw" ? quality(song) || "original quality" : "converted for this browser";
   setState((song.paused ? "Paused" : "Listening along") + " - " + how);
