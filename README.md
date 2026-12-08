@@ -1,7 +1,7 @@
 # Discord RPC Extra
 
-[![Build](https://github.com/navidrome/discord-rich-presence-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/navidrome/discord-rich-presence-plugin/actions/workflows/build.yml)
-[![Latest](https://img.shields.io/github/v/release/navidrome/discord-rich-presence-plugin)](https://github.com/navidrome/discord-rich-presence-plugin/releases/latest/download/discord-rich-presence.ndp)
+[![Build](https://github.com/quite-frasmotic/discord-rpc-extra/actions/workflows/build.yml/badge.svg)](https://github.com/quite-frasmotic/discord-rpc-extra/actions/workflows/build.yml)
+[![Latest](https://img.shields.io/github/v/release/quite-frasmotic/discord-rpc-extra)](https://github.com/quite-frasmotic/discord-rpc-extra/releases/latest/download/discord-rpc-extra.ndp)
 
 **For Navidrome 0.61.x, use [plugin v1.0.0](https://github.com/navidrome/discord-rich-presence-plugin/releases/tag/v1.0.0).**
 
@@ -30,13 +30,13 @@ Based on the [Navicord](https://github.com/logixism/navicord) project.
 - Optional album art from [Cover Art Archive](https://coverartarchive.org) for MusicBrainz-tagged music
 - Optional image hosting via [uguu.se](https://uguu.se) for non-public Navidrome instances
 
-<img alt="Discord Rich Presence showing currently playing track with album art, artist, and playback progress" src="https://raw.githubusercontent.com/navidrome/discord-rich-presence-plugin/master/.github/ss-richpresence.webp">
+<img alt="Discord Rich Presence showing currently playing track with album art, artist, and playback progress" src="https://raw.githubusercontent.com/quite-frasmotic/discord-rpc-extra/master/.github/ss-richpresence.webp">
 
 
 ## Installation
 
 ### Step 1: Download and Install the Plugin
-1. Download the `discord-rpc-extra.ndp` file from the [releases page](https://github.com/navidrome/discord-rich-presence-plugin/releases)
+1. Download the `discord-rpc-extra.ndp` file from the [releases page](https://github.com/quite-frasmotic/discord-rpc-extra/releases)
 2. Copy it to your Navidrome plugins folder. Default location: `<navidrome-data-directory>/plugins/`
 
 ### Step 2: Create a Discord Application
@@ -119,7 +119,7 @@ For album artwork to display in Discord, Discord needs to be able to access the 
 
 Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC Extra**
 
-<img alt="Plugin configuration panel showing all available settings" src="https://raw.githubusercontent.com/navidrome/discord-rich-presence-plugin/master/.github/ss-config.webp">
+<img alt="Plugin configuration panel showing all available settings" src="https://raw.githubusercontent.com/quite-frasmotic/discord-rpc-extra/master/.github/ss-config.webp">
 
 ### Configuration Fields
 

@@ -4,6 +4,8 @@ on:
     workflow_run:
         workflows: ["Build"]
         types: [completed]
+        # Builds of pushes to master are never for a PR; without this, each one starts a skipped run.
+        branches-ignore: [master]
 
 jobs:
     pr_comment:
