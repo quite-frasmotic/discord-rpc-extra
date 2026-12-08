@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // The song page (song.go) and the listen along page (listen.go) share their look, the visualiser,
@@ -50,12 +51,13 @@ const BAR = ` + strconv.Itoa(bar) + `; // characters in the progress line
 `
 }
 
-// servePage sends a page. Its URL carries the link's signature, so it is not passed on as a referrer.
-func servePage(w http.ResponseWriter, html string) {
+// servePage sends a page, with tags (link preview meta tags, see preview.go) at the top of its head.
+// Its URL carries the link's signature, so it is not passed on as a referrer.
+func servePage(w http.ResponseWriter, html, tags string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	io.WriteString(w, html)
+	io.WriteString(w, strings.Replace(html, "<title>", tags+"<title>", 1))
 }
 
 const pageStyle = `@font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono-ASCII.woff2") format("woff2"); font-display: swap; }

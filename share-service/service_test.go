@@ -48,7 +48,11 @@ func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`{"id":"playing1","title":"Song/One","artist":"Ärtist","suffix":"flac","bitRate":900,"samplingRate":96000,"size":10,"username":"alice","state":"playing","positionMs":5000,"playbackRate":1,"coverArt":"c1"}]}}}`))
 	case strings.HasSuffix(r.URL.Path, "/getSong"):
 		f.getSongs.Add(1)
-		w.Write([]byte(`{"subsonic-response":{"status":"ok","song":{"id":"` + q.Get("id") + `","title":"Test Song","artist":"Test Artist",` +
+		title, artist := "Test Song", "Test Artist"
+		if q.Get("id") == "html1" { // tags that need escaping in HTML
+			title, artist = "<b>Live</b>", `Fish & \"Chips\"`
+		}
+		w.Write([]byte(`{"subsonic-response":{"status":"ok","song":{"id":"` + q.Get("id") + `","title":"` + title + `","artist":"` + artist + `",` +
 			`"album":"Test Album","coverArt":"cover-` + q.Get("id") + `","duration":180,"suffix":"flac","contentType":"audio/flac",` +
 			`"bitRate":900,"samplingRate":96000,"size":10}}}`))
 	case strings.HasSuffix(r.URL.Path, "/stream"):

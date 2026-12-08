@@ -38,6 +38,21 @@ user and the expiry (24 hours).
 - Media keys play and pause the page like its buttons do.
 - Both pages share their design: the parts they have in common are in `pages.go`.
 
+## Link previews
+
+When a link is posted in Discord (or Slack, Telegram and other apps whose bots fetch previews), the
+bot gets the page with Open Graph tags. People opening the link get the page as before.
+
+- **Listen along:** "Listen along", what the user is playing, and a picture of that song's cosmos
+  with *care to listen with me?* below it.
+- **Song pages:** artist and title, album and length, the song's cosmos, and its audio as
+  `og:audio`, the way fxdrome's `audio` mode does it. Discord documents a player only for direct
+  links to audio files, so try a link in its [Embed Debugger](https://discord.com/developers/embeds).
+- The picture is the sky the page shows for that song (with the music in full swing), drawn by the
+  service: `preview.go` follows the page's script, and a test (it needs Node.js) checks that they
+  agree. The glyphs come from the page's fonts, drawn by `fonts/preview-glyphs.py` (needs Pillow).
+- Links in the tags use `SERVICE_URL` if set, like the API. Discord keeps a preview for about 30 minutes.
+
 ## HTTP API and Apple Shortcut
 
 Set `API_KEY` (e.g. `openssl rand -hex 32`) to turn on the API. Every request needs

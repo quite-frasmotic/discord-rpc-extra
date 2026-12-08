@@ -5,6 +5,7 @@
 //	/listen/<user>/audio?...&id=    the audio of that song, relayed from Navidrome
 //	/listen/<user>/art?...&id=      its cover art
 //	/listen/<user>/download?...&id= the original file, as a download
+//	/listen/<user>/cosmos.png?...&id= a picture for link previews (preview.go)
 package main
 
 import (
@@ -154,7 +155,19 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 
 	switch action {
 	case "":
-		servePage(w, listenPage)
+		tags := ""
+		if isBot(r) {
+			tags = s.listenTags(r, user, exp)
+		}
+		servePage(w, listenPage, tags)
+	case "cosmos.png":
+		// Any song's: the picture shows nothing but its sky.
+		id := q.Get("id")
+		if id != "" && !trackIDRE.MatchString(id) {
+			text(w, http.StatusNotFound, "Not found")
+			return
+		}
+		servePreview(w, id, true)
 	case "state":
 		s.handleState(w, r, user)
 	case "audio":

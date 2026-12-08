@@ -8,6 +8,7 @@ package main
 //	/id/<track>/audio?...[&mode=&offset=]  its audio, relayed from Navidrome
 //	/id/<track>/art?...                    its cover art
 //	/id/<track>/download?...               the original file, as a download
+//	/id/<track>/cosmos.png?...             a picture for link previews (preview.go)
 
 import (
 	"context"
@@ -72,7 +73,14 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 
 	switch action {
 	case "":
-		servePage(w, songPage)
+		tags := ""
+		if isBot(r) {
+			tags = s.songTags(r, id, exp)
+		}
+		servePage(w, songPage, tags)
+		return
+	case "cosmos.png":
+		servePreview(w, id, false)
 		return
 	case "audio":
 		s.relay(w, r, "stream", streamParams(id, q), "")
