@@ -3,14 +3,13 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
 func listenLink(user, action string, exp int64, extra string) string {
-	e := strconv.FormatInt(exp, 10)
+	e := expiryParam(exp)
 	if action != "" {
 		action = "/" + action
 	}
@@ -19,7 +18,7 @@ func listenLink(user, action string, exp int64, extra string) string {
 
 // Same value as TestListenSignatureKnownAnswer in the plugin: both sides must agree.
 func TestListenSignatureKnownAnswer(t *testing.T) {
-	if got, want := listenSignature("secret", "alice", "1700000000"), "299d36940a6860d0b00f7aa49e7937e0"; got != want {
+	if got, want := listenSignature("secret", "alice", "s44we8"), "00e764f2138e621d"; got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }
@@ -69,7 +68,7 @@ func TestListenAlong(t *testing.T) {
 	for _, target := range []string{
 		listenLink("alice", "audio", exp, "&id=other"),
 		listenLink("alice", "audio", exp, "&id=bobsong"),
-		"/listen/alice/state?exp=" + strconv.FormatInt(exp, 10) + "&sig=" + signature(testSecret, "alice"),
+		"/listen/alice/state?exp=" + expiryParam(exp) + "&sig=" + signature(testSecret, "alice"),
 		"/listen/bob/state?" + strings.SplitN(listenLink("alice", "", exp, ""), "?", 2)[1],
 	} {
 		if w := do(target, ""); w.Code != http.StatusForbidden {

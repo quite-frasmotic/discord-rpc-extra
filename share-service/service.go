@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
-const sigHexLen = 32 // must match the plugin's sigHexLen
+const sigHexLen = 16 // must match the plugin's sigHexLen: 64 bits
 
 var trackIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
@@ -21,6 +22,15 @@ func signature(secret, data string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(data))
 	return hex.EncodeToString(mac.Sum(nil))[:sigHexLen]
+}
+
+// Links carry their expiry (Unix seconds) in base 36, as the plugin writes it: 6 characters.
+func expiryParam(exp int64) string { return strconv.FormatInt(exp, 36) }
+
+// linkExpired says whether a link's exp has passed, or is not one.
+func (s *Server) linkExpired(exp string) bool {
+	until, err := strconv.ParseInt(exp, 36, 64)
+	return err != nil || s.now().Unix() > until
 }
 
 type config struct {

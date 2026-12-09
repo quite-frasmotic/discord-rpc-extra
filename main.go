@@ -199,7 +199,7 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		return err
 	}
 
-	spotifyURL, artistSearchURL := resolveLinks(input.Track, input.Timestamp)
+	spotifyURL, artistSearchURL := resolveLinks(input.Username, input.Track, input.Timestamp)
 
 	rate := input.PlaybackRate
 	if rate <= 0 {
@@ -319,8 +319,8 @@ func resolveStatusDisplayType() int {
 // resolveLinks returns the (track/album URL, artist URL) for the activity. When the
 // share service is configured, every clickable part opens the track's song page there, through a
 // link that works for 24 hours. Otherwise the Spotify links apply.
-func resolveLinks(track scrobbler.TrackInfo, now int64) (string, string) {
-	if link := resolveShareLink(track, now); link != "" {
+func resolveLinks(username string, track scrobbler.TrackInfo, now int64) (string, string) {
+	if link := resolveShareLink(username, track, now); link != "" {
 		return link, link
 	}
 	spotifyLinksOption, _ := pdk.GetConfig(spotifyLinksKey)

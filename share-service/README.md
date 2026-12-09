@@ -6,12 +6,15 @@ Navidrome" button) to this service, which serves a page that plays the track.
 
 ## Song pages
 
-`/id/<trackId>?exp=<unix time>&sig=<hmac>` plays one song from the start: the visualiser, a
+`/id/<trackId>?exp=<unix time>&sig=<hmac>` (the expiry in base 36) plays one song from the start: the visualiser, a
 progress bar you can click to jump around in, volume, oooo mode and a download button for the
 original file. The link works for **24 hours**; its footer counts down.
 
-- The signature is an HMAC-SHA256 (first 32 hex chars) of `id:<trackId>:<exp>` with
-  `SHARE_SECRET`, so only links the plugin (or this service) made work, and only for that song.
+- The signature is 16 hex characters of HMAC-SHA256 with `SHARE_SECRET`: the first 12 of
+  `id:<trackId>:<exp>`'s, so only links the plugin (or this service) made work, and only for that
+  song, then the first 4 of `by:<trackId>:<exp>:<user>`'s, for the user sharing it. The link does
+  not name them: a preview finds them by trying the users playing on Navidrome when it is made (the
+  sharer almost always is), and says nothing if none fits.
 - Anyone with a link can play and download the song until it expires.
 - Navidrome sharing is not needed; the service plays the song through its own account.
 
@@ -49,7 +52,8 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 
 - **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
-- **Song pages:** artist and title, the length and file (e.g. `4:01 - flac/96khz/800kbps file`),
+- **Song pages:** artist and title, then "| <user> has shared a song with you (preview below)"
+  when the preview can tell who shared it, the length and file (e.g. `4:01 - flac/96khz/800kbps file`),
   the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the song's cosmos moving to its music, as the page's visualiser
     does, from the big bang as the song starts to the wave running back in after it ends, with the
@@ -66,6 +70,10 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
     player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.
+
+  Discord leaves out a video preview's description, so with a video (`video` and `audio-video`)
+  the length and file come as an oEmbed author line (`/id/<trackId>/oembed.json`), which Discord
+  shows above the title.
 
   Try a link in Discord's [Embed Debugger](https://discord.com/developers/embeds).
 - The picture is the sky the page shows for that song (with the music in full swing), drawn by the

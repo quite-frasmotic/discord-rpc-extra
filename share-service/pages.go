@@ -122,8 +122,8 @@ const base = location.pathname.replace(/\/+$/, "");
 const endpoint = (name, extra) => base + "/" + name + location.search + (extra ? "&" + new URLSearchParams(extra) : "");
 
 const MODES = ["raw", "flac", "mp3"]; // the original first, transcodes only if it will not play
-// Links stop working at the time in their exp parameter (Unix seconds).
-const expires = Number(new URLSearchParams(location.search).get("exp")) * 1000;
+// Links stop working at the time in their exp parameter (Unix seconds, in base 36).
+const expires = parseInt(new URLSearchParams(location.search).get("exp"), 36) * 1000;
 const expired = () => expires > 0 && Date.now() > expires;
 
 function setState(message, bad) {

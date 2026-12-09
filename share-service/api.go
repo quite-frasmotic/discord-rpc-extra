@@ -21,7 +21,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -102,7 +101,7 @@ func (s *Server) handleSongLink(w http.ResponseWriter, r *http.Request) {
 		s.videos.start(song.ID) // the link's preview, ready by the time it is posted
 	}
 	expires := s.now().Add(linkTTL).Unix()
-	link := s.selfURL(r) + "/id/" + s.songQuery(song.ID, expires)
+	link := s.selfURL(r) + "/id/" + s.songQuery(song.ID, user, expires)
 	apiJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"url":     link,
@@ -120,7 +119,7 @@ func (s *Server) handleListenLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expires := s.now().Add(linkTTL).Unix()
-	exp := strconv.FormatInt(expires, 10)
+	exp := expiryParam(expires)
 	link := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "?exp=" + exp + "&sig=" + listenSignature(s.cfg.Secret, user, exp)
 	res := map[string]any{
 		"ok":      true,

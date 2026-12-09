@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"image/png"
 	"math"
 	"net/http"
@@ -89,7 +90,7 @@ func TestCosmosMatchesPage(t *testing.T) {
 func TestPreviewPictures(t *testing.T) {
 	srv, _ := setup(t, &fakeNavidrome{})
 	exp := time.Now().Add(time.Hour).Unix()
-	song := "/id/track1/cosmos.png?" + strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
+	song := "/id/track1/cosmos.png?" + strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
 	listen := func(id string) string { return listenLink("alice", "cosmos.png", exp, "&id="+id) }
 
 	for _, c := range []struct {
@@ -131,7 +132,7 @@ func TestPreviewTags(t *testing.T) {
 	srv.cfg.ServiceURL = "https://share.example.com"
 	const bot = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
 	exp := time.Now().Add(time.Hour).Unix()
-	query := strings.SplitN(srv.songQuery("html1", exp), "?", 2)[1]
+	query := strings.SplitN(srv.songQuery("html1", "", exp), "?", 2)[1]
 
 	// People get the page as it is; bots get it with tags that describe the song.
 	if w := get(srv, "GET", "/id/html1?"+query, "Mozilla/5.0 Chrome/140"); w.Body.String() != songPage {
@@ -220,8 +221,8 @@ func TestAudioSpec(t *testing.T) {
 func TestPreviewModes(t *testing.T) {
 	const bot = "Discordbot/2.0"
 	exp := time.Now().Add(time.Hour).Unix()
-	tags := func(srv *Server, id string) string {
-		query := strings.SplitN(srv.songQuery(id, exp), "?", 2)[1]
+	tags := func(srv *Server, id string, by ...string) string {
+		query := strings.SplitN(srv.songQuery(id, strings.Join(by, ""), exp), "?", 2)[1]
 		page := get(srv, "GET", "/id/"+id+"?"+query, bot).Body.String()
 		head, _, _ := strings.Cut(page, "<title>")
 		return head
@@ -254,7 +255,28 @@ func TestPreviewModes(t *testing.T) {
 	if strings.Contains(head, "og:audio") {
 		t.Error("video: also og:audio")
 	}
-	query := strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
+	// Discord leaves out a video's description, so oEmbed gives it as the line above the title.
+	// The title names who shared the link, found among the users playing: alice.
+	head = tags(srv, "track1", "alice")
+	shared := strings.SplitN(srv.songQuery("track1", "alice", exp), "?", 2)[1]
+	for _, want := range []string{
+		`og:title" content="Test Artist - Test Song | alice has shared a song with you (preview below)">`,
+		`<link rel="alternate" type="application/json+oembed" href="https://share.example.com/id/track1/oembed.json?` + html.EscapeString(shared) + `">`,
+	} {
+		if !strings.Contains(head, want) {
+			t.Errorf("video shared by alice: no %s in\n%s", want, head)
+		}
+	}
+	if head = tags(srv, "track1", "dave"); !strings.Contains(head, `og:title" content="Test Artist - Test Song">`) {
+		t.Errorf("shared by someone not playing: %s", head)
+	}
+	w := get(srv, "GET", "/id/track1/oembed.json?"+shared, "")
+	var oEmbed map[string]string
+	if json.Unmarshal(w.Body.Bytes(), &oEmbed); w.Header().Get("Content-Type") != "application/json" ||
+		oEmbed["type"] != "link" || oEmbed["version"] != "1.0" || oEmbed["author_name"] != "3:00 - flac/96khz/900kbps file" {
+		t.Errorf("oembed: %d %s", w.Code, w.Body)
+	}
+	query := strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
 	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || w.Body.String() != "mp4 copy\n" {
 		t.Errorf("video: %d %s %q", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
@@ -273,7 +295,7 @@ func TestPreviewModes(t *testing.T) {
 	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", true, "aac"}} {
 		fakeFFmpeg(t, false, c.codec, c.failCopy)
 		srv := newSrv("video")
-		query := strings.SplitN(srv.songQuery("track1", exp), "?", 2)[1]
+		query := strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
 		if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Body.String() != "mp4 "+c.want+"\n" {
 			t.Errorf("%s (copy fails: %v): %d %q, want audio %s", c.codec, c.failCopy, w.Code, w.Body, c.want)
 		}
@@ -283,10 +305,10 @@ func TestPreviewModes(t *testing.T) {
 	fakeFFmpeg(t, true, "", false)
 	srv = newSrv("video")
 	head = tags(srv, "track2")
-	if strings.Contains(head, "og:video") || !strings.Contains(head, `twitter:card" content="summary_large_image">`) {
+	if strings.Contains(head, "og:video") || strings.Contains(head, "oembed") || !strings.Contains(head, `twitter:card" content="summary_large_image">`) {
 		t.Errorf("failed video: %s", head)
 	}
-	query = strings.SplitN(srv.songQuery("track2", exp), "?", 2)[1]
+	query = strings.SplitN(srv.songQuery("track2", "", exp), "?", 2)[1]
 	if w := get(srv, "GET", "/id/track2/video.mp4?"+query, ""); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("failed video: %d", w.Code)
 	}
@@ -316,7 +338,7 @@ func TestVideosStartEarly(t *testing.T) {
 		return ok
 	}
 	exp := time.Now().Add(time.Hour).Unix()
-	page := "/id/" + srv.songQuery("track1", exp)
+	page := "/id/" + srv.songQuery("track1", "", exp)
 
 	// Opening the song page starts its video; a bot meanwhile gets the picture alone.
 	get(srv, "GET", page, "Mozilla/5.0")

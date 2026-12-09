@@ -42,7 +42,7 @@ func TestOpenIn(t *testing.T) {
 	srv, _ := setup(t, &fakeNavidrome{})
 	exp := time.Now().Add(time.Hour).Unix()
 	open := func(id, site string) (int, string) {
-		id, query, _ := strings.Cut(srv.songQuery(id, exp), "?")
+		id, query, _ := strings.Cut(srv.songQuery(id, "", exp), "?")
 		w := get(srv, "GET", "/id/"+id+"/open/"+site+"?"+query, "")
 		return w.Code, w.Header().Get("Location")
 	}

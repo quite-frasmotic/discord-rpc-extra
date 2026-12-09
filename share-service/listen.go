@@ -18,7 +18,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,23 +58,51 @@ type listenState struct {
 	seen    map[string]seenSong // key: user + "\x00" + track ID
 }
 
+// refreshNowPlaying asks Navidrome what is playing, unless it was asked lately. l.mu is held.
+func (s *Server) refreshNowPlaying(ctx context.Context, now time.Time) error {
+	l := &s.listen
+	if !l.fetched.IsZero() && now.Sub(l.fetched) < nowPlayingTTL {
+		return nil
+	}
+	var res struct {
+		NowPlaying struct {
+			Entry []nowPlayingEntry `json:"entry"`
+		} `json:"nowPlaying"`
+	}
+	// Not tied to one listener's request: the answer is shared.
+	if err := s.navidrome.call(context.WithoutCancel(ctx), "getNowPlaying", nil, &res); err != nil {
+		return err
+	}
+	l.fetched, l.entries = now, res.NowPlaying.Entry
+	return nil
+}
+
+// playingUsers lists the users playing something, paused or not: who may have just shared a song.
+func (s *Server) playingUsers(ctx context.Context) []string {
+	l := &s.listen
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := s.refreshNowPlaying(ctx, s.now()); err != nil {
+		log.Printf("[preview] now playing: %v", err)
+		return nil
+	}
+	var users []string
+	for _, e := range l.entries {
+		if e.State != "stopped" && e.State != "expired" && !slices.Contains(users, e.Username) {
+			users = append(users, e.Username)
+		}
+	}
+	return users
+}
+
 // current returns what the user is playing (nil if nothing), with the position brought up to date.
 func (s *Server) current(ctx context.Context, user string) (*nowPlayingEntry, error) {
 	l := &s.listen
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := s.now()
-	if l.fetched.IsZero() || now.Sub(l.fetched) >= nowPlayingTTL {
-		var res struct {
-			NowPlaying struct {
-				Entry []nowPlayingEntry `json:"entry"`
-			} `json:"nowPlaying"`
-		}
-		// Not tied to one listener's request: the answer is shared.
-		if err := s.navidrome.call(context.WithoutCancel(ctx), "getNowPlaying", nil, &res); err != nil {
-			return nil, err
-		}
-		l.fetched, l.entries = now, res.NowPlaying.Entry
+	if err := s.refreshNowPlaying(ctx, now); err != nil {
+		return nil, err
 	}
 
 	// Navidrome lists the most recently started first. A playing entry beats a paused one.
@@ -148,7 +176,7 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 		text(w, http.StatusForbidden, "Invalid link")
 		return
 	}
-	if until, err := strconv.ParseInt(exp, 10, 64); err != nil || s.now().Unix() > until {
+	if s.linkExpired(exp) {
 		text(w, http.StatusGone, "This listen along link has expired")
 		return
 	}
@@ -213,7 +241,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 			Suffix: e.Suffix, ContentType: e.ContentType, BitRate: e.BitRate, SamplingRate: e.SamplingRate, Size: e.Size,
 			Paused:     e.State != "playing",
 			PositionMs: e.PositionMs, PlaybackRate: e.PlaybackRate,
-			SongPage: "../id/" + s.songQuery(e.ID, s.now().Add(linkTTL).Unix()),
+			SongPage: "../id/" + s.songQuery(e.ID, user, s.now().Add(linkTTL).Unix()),
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

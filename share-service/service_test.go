@@ -92,7 +92,7 @@ func get(srv *Server, method, target, ua string) *httptest.ResponseRecorder {
 
 // Same value as TestShareSignatureKnownAnswer in the plugin: both sides must agree.
 func TestSignatureKnownAnswer(t *testing.T) {
-	if got, want := signature("secret", "abc123"), "5ae5ac802a1a5c94fb683e1bfa121f9f"; got != want {
+	if got, want := signature("secret", "abc123"), "5ae5ac802a1a5c94"; got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }

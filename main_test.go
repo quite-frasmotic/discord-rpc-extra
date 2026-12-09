@@ -277,7 +277,7 @@ var _ = Describe("discordPlugin", func() {
 				Expect(plugin.PlaybackReport(baseRequest("playing"))).To(Succeed())
 
 				// encoding/json writes & as \u0026, which Discord reads back as &.
-				link := `https://share.example.com/id/track1?exp=1714686400\u0026sig=` + shareSignature("s3cret", "id:track1:1714686400")
+				link := `https://share.example.com/id/track1?exp=scvohs\u0026sig=ad2d9f1cbb659b02`
 				Expect(sentPayload).To(ContainSubstring(`"details_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"state_url":"` + link + `"`))
 				Expect(sentPayload).To(ContainSubstring(`"large_url":"` + link + `"`))
@@ -312,7 +312,7 @@ var _ = Describe("discordPlugin", func() {
 		// Same value as TestListenSignatureKnownAnswer in the share service: both sides must agree.
 		It("signs listen along links with an expiry", func() {
 			Expect(listenLinkURL("https://s.example.com/", "secret", "alice", 1700000000)).To(Equal(
-				"https://s.example.com/listen/alice?exp=1700000000&sig=299d36940a6860d0b00f7aa49e7937e0"))
+				"https://s.example.com/listen/alice?exp=s44we8&sig=00e764f2138e621d"))
 		})
 
 		Context("expired state", func() {
