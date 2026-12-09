@@ -1,0 +1,215 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// The videos must move as the page's visualiser does, so motion.go has to follow the page's
+// bands, beat kicks and cosmos. If this fails after those changed in pages.go, change motion.go.
+func TestMotionMatchesPage(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs Node.js to run the page's script")
+	}
+	// Some loud, some quiet, some silent frames of analyser bins.
+	state := uint32(7)
+	var frames [][]uint8
+	for f := range 40 {
+		bins := make([]uint8, fftSize/2)
+		for i := range bins {
+			state = state*1664525 + 1013904223
+			if f < 30 {
+				bins[i] = uint8(state>>24) / uint8(1+f%3)
+			}
+		}
+		frames = append(frames, bins)
+	}
+	const id, dt = "4yGRnL0aK2xvQ1pT8bWcZe", 0.05
+
+	from, to := strings.Index(pageScript, "function bands("), strings.Index(pageScript, "const blank")
+	cFrom, cTo := strings.Index(pageScript, "const POINTS"), strings.Index(pageScript, "const STYLES")
+	if from < 0 || to < from || cFrom < 0 || cTo < cFrom {
+		t.Fatal("cannot find bands and the cosmos in pageScript")
+	}
+	asNumbers := make([][]int, len(frames)) // not []uint8, which JSON makes base64
+	for f, bins := range frames {
+		for _, b := range bins {
+			asNumbers[f] = append(asNumbers[f], int(b))
+		}
+	}
+	data, _ := json.Marshal(asNumbers)
+	cmd := exec.Command(node)
+	cmd.Stdin = strings.NewReader(`"use strict";
+const COLS = 45, ROWS = 13;
+let clock = 0, live = true, bins = [];
+const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
+` + pageScript[from:to] + pageScript[cFrom:cTo] + `
+newSky(` + "`" + id + "`" + `);
+console.log(JSON.stringify(` + string(data) + `.map(b => {
+  bins = Uint8Array.from(b);
+  clock += ` + fmt.Sprint(dt) + `;
+  return cosmos(` + fmt.Sprint(dt) + `).map(row => row.join("")).join("\n");
+})));`)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("node: %v", err)
+	}
+	var want []string
+	if err := json.Unmarshal(out, &want); err != nil {
+		t.Fatalf("node: %v: %s", err, out)
+	}
+
+	s, m := newSky(id), &motion{}
+	for i, bins := range frames {
+		grid := m.step(s, bins, dt)
+		rows := make([]string, len(grid))
+		for y := range grid {
+			rows[y] = string(grid[y][:])
+		}
+		if got := strings.Join(rows, "\n"); got != want[i] {
+			t.Fatalf("frame %d differs from the page's.\npage:\n%s\nvideo:\n%s", i, want[i], got)
+		}
+	}
+}
+
+// The analyser hears a tone in the band it is in, and nothing in silence.
+func TestAnalyser(t *testing.T) {
+	a := newAnalyser()
+	var samples [fftSize]float32
+	a.hear(&samples)
+	for k, b := range a.bins {
+		if b != 0 {
+			t.Fatalf("silence: bin %d is %d", k, b)
+		}
+	}
+	// 1 kHz is bin 42.7, in band 4 (bins 39 to 81) of 8.
+	for range 20 {
+		for n := range samples {
+			samples[n] = float32(0.5 * math.Sin(2*math.Pi*1000*float64(n)/analyserRate))
+		}
+		a.hear(&samples)
+	}
+	levels := bands(a.bins[:], 8)
+	for b, level := range levels {
+		if b != 4 && level >= levels[4] {
+			t.Errorf("1 kHz: band %d (%.2f) is as loud as band 4 (%.2f): %v", b, level, levels[4], levels)
+		}
+	}
+	if levels[4] < 0.9 {
+		t.Errorf("1 kHz: band 4 is only %.2f", levels[4])
+	}
+}
+
+// Frames are the video's size, with the sky's colours: background where it is dark.
+func TestFrames(t *testing.T) {
+	f := newFrameWriter()
+	w, h := videoSize()
+	frame := f.draw(previewSky(newSky("playing1")))
+	if len(frame) != w*h*3/2 {
+		t.Fatalf("frame of %d bytes, want %d", len(frame), w*h*3/2)
+	}
+	if frame[0] != f.y[0] || frame[len(frame)-1] != f.v[0] {
+		t.Error("corner is not the background")
+	}
+	bright := 0
+	for _, y := range frame[:w*h] {
+		if y > f.y[128] {
+			bright++
+		}
+	}
+	if bright < 1000 {
+		t.Errorf("only %d bright pixels", bright)
+	}
+}
+
+// The big bang must look as the page's does, so motion.go has to follow the page's grow and
+// universe. If this fails after those changed in pages.go, change motion.go to match.
+func TestBigBangMatchesPage(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs Node.js to run the page's script")
+	}
+	const id = "playing1"
+	sky := previewSky(newSky(id))
+	b := newBang(id)
+	// Through the flash and the wave as the music starts, then back as it stops, and a flash that
+	// is cut short.
+	type moment struct {
+		On          bool
+		From, Birth float64
+	}
+	var moments []moment
+	birth := 0.0
+	step := func(on bool) {
+		from := birth
+		birth = grow(birth, on, 0.05)
+		moments = append(moments, moment{on, from, birth})
+	}
+	for range 40 {
+		step(true)
+	}
+	for range 30 {
+		step(false)
+	}
+	birth = 0.3
+	for range 10 {
+		step(false)
+	}
+
+	rows := make([]string, cosmosRows)
+	for y := range sky {
+		rows[y] = string(sky[y][:])
+	}
+	from, to := strings.Index(pageScript, "const FLASH"), strings.Index(pageScript, "function draw()")
+	if from < 0 || to < from {
+		t.Fatal("cannot find the big bang in pageScript")
+	}
+	var rays [][2]float64
+	for _, r := range b.rays {
+		rays = append(rays, [2]float64{r.angle, r.length})
+	}
+	input, _ := json.Marshal(map[string]any{"rays": rays, "seed": b.seed, "sky": rows, "moments": moments})
+	cmd := exec.Command(node)
+	cmd.Stdin = strings.NewReader(`"use strict";
+const COLS = 45, ROWS = 13, POINTS = " .:+*oO@", still = false;
+const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
+` + pageScript[from:to] + `
+const input = ` + string(input) + `;
+rays = input.rays.map(([angle, length]) => ({ angle, length }));
+seed = input.seed;
+bang = () => {};
+const sky = input.sky.map(row => row.split(""));
+console.log(JSON.stringify(input.moments.map(m => {
+  awake = () => m.On;
+  birth = m.From;
+  grow(0.05);
+  return [birth, universe(sky).map(row => row.join("")).join("\n")];
+})));`)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("node: %v", err)
+	}
+	var want [][2]any
+	if err := json.Unmarshal(out, &want); err != nil {
+		t.Fatalf("node: %v: %s", err, out)
+	}
+	for i, m := range moments {
+		if pageBirth := want[i][0].(float64); math.Abs(pageBirth-m.Birth) > 1e-9 {
+			t.Fatalf("moment %d: birth %v, the page's %v", i, m.Birth, pageBirth)
+		}
+		grid := b.universe(sky, m.Birth)
+		got := make([]string, len(grid))
+		for y := range grid {
+			got[y] = string(grid[y][:])
+		}
+		if g := strings.Join(got, "\n"); g != want[i][1] {
+			t.Fatalf("moment %d (birth %.2f) differs from the page's.\npage:\n%s\nvideo:\n%s", i, m.Birth, want[i][1], g)
+		}
+	}
+}

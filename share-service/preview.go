@@ -193,6 +193,7 @@ const (
 	previewMargin          = 60 // around the sky
 	captionGap             = 24 // between the sky and the caption
 	captionOpacity         = 140
+	skyGlyphs              = ".:+*oO@-|\\/" // in the glyph image: the points, then the big bang's rays
 )
 
 var (
@@ -261,21 +262,25 @@ func previewSky(s sky) [cosmosRows][cosmosCols]byte {
 func drawPreview(id string, caption bool) *image.Paletted {
 	w, h := previewSize(caption)
 	img := image.NewPaletted(image.Rect(0, 0, w, h), previewPalette)
-	grid := previewSky(newSky(id))
-	tileW, tileH := cellW+2*glyphPad, cellH+2*glyphPad
-	for y, row := range grid {
-		for x, point := range row {
-			if k := strings.IndexByte(cosmosPoints, point); k > 0 {
-				tile := image.Rect((k-1)*tileW, 0, k*tileW, tileH)
-				ink(img, pointGlyphs, tile, previewMargin+x*cellW-glyphPad, previewMargin+y*cellH-glyphPad, 255)
-			}
-		}
-	}
+	drawSky(img, previewSky(newSky(id)))
 	if caption {
 		top := previewMargin + cosmosRows*cellH + captionGap - glyphPad
 		ink(img, captionGlyphs, captionGlyphs.Rect, (w-captionGlyphs.Rect.Dx())/2, top, captionOpacity)
 	}
 	return img
+}
+
+// drawSky inks the characters of a sky onto img, which is blank.
+func drawSky(img *image.Paletted, grid [cosmosRows][cosmosCols]byte) {
+	tileW, tileH := cellW+2*glyphPad, cellH+2*glyphPad
+	for y, row := range grid {
+		for x, point := range row {
+			if k := strings.IndexByte(skyGlyphs, point); k >= 0 {
+				tile := image.Rect(k*tileW, 0, (k+1)*tileW, tileH)
+				ink(img, pointGlyphs, tile, previewMargin+x*cellW-glyphPad, previewMargin+y*cellH-glyphPad, 255)
+			}
+		}
+	}
 }
 
 var previewPalette = func() color.Palette {
@@ -445,7 +450,7 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 				width := P.width * (1 + 0.2*out)
 				light += math.Exp(-math.Pow(off/width, 2)) * math.Pow(1-out/reach, 0.6) * shine * (1 + flash)
 			}
-			light += (grain(x, y) - 0.5) * 0.1
+			light += (grain(float64(x), float64(y)) - 0.5) * 0.1
 			k := math.Floor(light*float64(len(cosmosPoints)-1) + 0.5) // Math.round
 			grid[y][x] = cosmosPoints[int(math.Min(float64(len(cosmosPoints)-1), math.Max(0, k)))]
 		}
@@ -468,7 +473,7 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 }
 
 // grain is the page's fixed noise for a cell, between 0 and 1.
-func grain(x, y int) float64 {
-	s := math.Sin(float64(x)*12.9898+float64(y)*78.233) * 43758.5453
+func grain(x, y float64) float64 {
+	s := math.Sin(x*12.9898+y*78.233) * 43758.5453
 	return s - math.Floor(s)
 }

@@ -176,11 +176,14 @@ func TestPreviewTags(t *testing.T) {
 	}
 }
 
-// fakeFFmpeg puts an ffmpeg first in PATH that writes "mp4 <audio codec>" as its output, or fails,
-// and an ffprobe that finds the given codec. With failCopy, copying the audio fails.
+// fakeFFmpeg puts an ffmpeg first in PATH that decodes a fifth of a second of silence, takes the
+// frames, and writes "mp4 <audio codec>" as its output, or fails, and an ffprobe that finds the
+// given codec. With failCopy, copying the audio fails.
 func fakeFFmpeg(t *testing.T, fail bool, codec string, failCopy bool) {
 	dir := t.TempDir()
-	script := "#!/bin/sh\ncodec=\nfor last; do [ \"$prev\" = -c:a ] && codec=$last; prev=$last; done\n"
+	script := "#!/bin/sh\ncodec=\nfor last; do [ \"$prev\" = -c:a ] && codec=$last; prev=$last; done\n" +
+		"[ \"$last\" = pipe:1 ] && { head -c 38400 /dev/zero; exit 0; }\n" +
+		"for a; do [ \"$a\" = pipe:0 ] && cat > /dev/null; done\n"
 	if failCopy {
 		script += "[ \"$codec\" = copy ] && exit 1\n"
 	}
@@ -222,7 +225,7 @@ func TestPreviewModes(t *testing.T) {
 		}
 	}
 
-	// video: an MP4 of the picture and the audio, made by ffmpeg.
+	// video: an MP4 of the cosmos moving and the audio, made by ffmpeg.
 	fakeFFmpeg(t, false, "mp3", false)
 	srv := newSrv("video")
 	head = tags(srv, "track1")

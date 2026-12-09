@@ -1,24 +1,27 @@
 package main
 
 // Video previews (EMBED_MODE=video, as fxdrome's "video" mode): Discord plays video in link previews
-// but not audio, so a song page's preview is an MP4 of the song's cosmos picture (preview.go) with
-// the song's audio, made by ffmpeg and kept for as long as links work.
+// but not audio, so a song page's preview is an MP4 of the song's cosmos moving to its music, as the
+// page's visualiser does (motion.go), with the song's audio. ffmpeg decodes the song and encodes
+// the frames, and the video is kept for as long as links work.
 //
 //	/id/<track>/video.mp4?exp=&sig=   the video (waits for it to be made)
 
 import (
-	"bytes"
+	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
-	"image/png"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +33,7 @@ const (
 	videoBitrate    = "128k"           // of the audio
 	videoJobs       = 2                // videos made at once
 	videoWait       = 4 * time.Second  // how long a bot's page request waits for its video
-	videoTimeout    = 3 * time.Minute  // for fetching the song and running ffmpeg
+	videoTimeout    = 5 * time.Minute  // for fetching the song and making the video
 	videoRetry      = 30 * time.Second // a failed video is not tried again before this
 )
 
@@ -97,7 +100,7 @@ func (v *videoMaker) ready(id string, wait time.Duration) bool {
 }
 
 func (v *videoMaker) make(id string) (string, error) {
-	file := filepath.Join(v.dir, id+".mp4")
+	file := filepath.Join(v.dir, id+".cosmos.mp4") // not the earlier still pictures' id.mp4
 	if _, err := os.Stat(file); err == nil {
 		return file, nil
 	}
@@ -117,32 +120,27 @@ func (v *videoMaker) make(id string) (string, error) {
 	if err := v.download(ctx, id, song); err != nil {
 		return "", err
 	}
-	var picture bytes.Buffer
-	if err := png.Encode(&picture, drawPreview(id, false)); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(work, "cosmos.png"), picture.Bytes(), 0o600); err != nil {
-		return "", err
-	}
 
-	// -shortest lets the picture run on a few seconds past the audio, so the song's length also
-	// ends the video, when Navidrome knows it.
-	length := videoMaxSeconds
-	if info, err := v.s.lookupSong(ctx, id); err == nil && info.Duration > 0 {
-		length = min(length, info.Duration+1)
+	moving := filepath.Join(work, "cosmos.mp4")
+	frames, err := renderCosmos(ctx, id, song, moving, videoMaxSeconds)
+	if err != nil {
+		return "", err
 	}
+	seconds := float64(frames) / videoFPS
+	rendered := time.Since(started)
+
 	out := filepath.Join(work, "video.mp4")
-	// The song's audio as it is, when players take it in an MP4 and it fits: encoding it takes most
-	// of the time. Otherwise (or if copying fails) it is made AAC.
+	// The song's audio as it is, when players take it in an MP4 and it fits. Otherwise (or if
+	// copying fails) it is made AAC.
 	audio := "aac"
 	var size int64
 	if copyCodecs[probeCodec(ctx, song)] {
-		if size, err = encodeVideo(ctx, work, song, out, length, true); err == nil && size <= videoMaxBytes {
+		if size, err = muxVideo(ctx, moving, song, out, seconds, true); err == nil && size <= videoMaxBytes {
 			audio = "copied"
 		}
 	}
 	if audio == "aac" {
-		if size, err = encodeVideo(ctx, work, song, out, length, false); err != nil {
+		if size, err = muxVideo(ctx, moving, song, out, seconds, false); err != nil {
 			return "", err
 		}
 	}
@@ -152,7 +150,8 @@ func (v *videoMaker) make(id string) (string, error) {
 	if err := os.Rename(out, file); err != nil {
 		return "", err
 	}
-	log.Printf("[%s] video made in %d ms, %d KB, audio %s", id, time.Since(started).Milliseconds(), size/1000, audio)
+	log.Printf("[%s] video made in %d ms (%d frames in %d ms), %d KB, audio %s", id, time.Since(started).Milliseconds(),
+		frames, rendered.Milliseconds(), size/1000, audio)
 	return file, nil
 }
 
@@ -170,36 +169,137 @@ func probeCodec(ctx context.Context, file string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// encodeVideo makes out from the picture in work and the song's audio, copied or encoded as AAC,
-// and returns its size.
-func encodeVideo(ctx context.Context, work, song, out string, length int, copyAudio bool) (int64, error) {
+// renderCosmos makes a silent video, at out, of the song's cosmos moving to the first length
+// seconds of its music, and returns how many frames it has: a little more than the music. One ffmpeg decodes the song for the
+// analyser, as mono samples at its rate; another encodes the frames.
+func renderCosmos(ctx context.Context, id, song, out string, length int) (int, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // stops the decoder if the encoder fails
+	decode := ffmpeg(ctx, "-i", song, "-map", "0:a:0", "-t", fmt.Sprint(length),
+		"-ac", "1", "-ar", fmt.Sprint(analyserRate), "-f", "f32le", "pipe:1")
+	pcm, err := decode.StdoutPipe()
+	if err != nil {
+		return 0, err
+	}
+	w, h := videoSize()
+	encode := ffmpeg(ctx, "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", fmt.Sprintf("%dx%d", w, h),
+		"-framerate", fmt.Sprint(videoFPS), "-i", "pipe:0",
+		"-c:v", "libx264", "-preset", "veryfast", "-tune", "animation", "-crf", "26", "-pix_fmt", "yuv420p",
+		"-f", "mp4", out)
+	frames, err := encode.StdinPipe()
+	if err != nil {
+		return 0, err
+	}
+	if err := decode.Start(); err != nil {
+		return 0, fmt.Errorf("ffmpeg: %v", err)
+	}
+	if err := encode.Start(); err != nil {
+		decode.Wait()
+		return 0, fmt.Errorf("ffmpeg: %v", err)
+	}
+
+	// The video plays the page from the moment the song starts: the speck, then the big bang while
+	// the song begins, and each frame shows the sky from the sound up to its time. When the music
+	// ends, the sky stops, the wave runs back in, and the speck stays a moment.
+	s, b, a, m, f := newSky(id), newBang(id), newAnalyser(), &motion{}, newFrameWriter()
+	const dt = 1.0 / videoFPS
+	var heard [fftSize]float32 // the latest samples, oldest first
+	hop := analyserRate / videoFPS
+	chunk := make([]byte, 4*hop)
+	in := bufio.NewReaderSize(pcm, 1<<16)
+	count, birth := 0, 0.0
+	var writeErr error
+	write := func(grid [cosmosRows][cosmosCols]byte) bool {
+		if _, writeErr = frames.Write(f.draw(b.universe(grid, birth))); writeErr != nil {
+			return false
+		}
+		count++
+		return true
+	}
+	ok := write(m.step(s, a.bins[:], 0))
+	for ok {
+		n, _ := io.ReadFull(in, chunk)
+		if n < 4 {
+			break // the song is over (or the decoder failed, which Wait says)
+		}
+		// A frame's samples outnumber the analyser's, so only the newest fftSize count.
+		samples := n / 4
+		keep := min(samples, fftSize)
+		copy(heard[:], heard[keep:])
+		for i := range keep {
+			heard[fftSize-keep+i] = math.Float32frombits(binary.LittleEndian.Uint32(chunk[4*(samples-keep+i):]))
+		}
+		a.hear(&heard)
+		birth = grow(birth, true, dt)
+		ok = write(m.step(s, a.bins[:], dt))
+	}
+	silence := make([]uint8, fftSize/2) // the page's levels while nothing plays
+	for speck := 0; ok && speck < videoFPS/2; {
+		if birth = grow(birth, false, dt); birth == 0 {
+			speck++
+		}
+		ok = write(m.step(s, silence, 0))
+	}
+	frames.Close()
+	if writeErr != nil {
+		cancel() // the encoder failed: stop decoding
+	}
+	io.Copy(io.Discard, in)
+	decodeErr, encodeErr := waitFFmpeg(decode), waitFFmpeg(encode)
+	switch {
+	case encodeErr != nil:
+		return 0, fmt.Errorf("encoding: %w", encodeErr)
+	case writeErr != nil:
+		return 0, fmt.Errorf("encoding: %w", writeErr)
+	case decodeErr != nil:
+		return 0, fmt.Errorf("decoding: %w", decodeErr)
+	}
+	return count, nil
+}
+
+// muxVideo puts the cosmos video and the song's audio, copied or encoded as AAC, together at out,
+// as long as the video, and returns its size.
+func muxVideo(ctx context.Context, video, song, out string, seconds float64, copyAudio bool) (int64, error) {
 	audio := []string{"-c:a", "aac", "-b:a", videoBitrate}
 	if copyAudio {
 		audio = []string{"-c:a", "copy"}
 	}
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-		"-loop", "1", "-framerate", "5", "-i", filepath.Join(work, "cosmos.png"),
-		"-i", song,
-		"-map", "0:v:0", "-map", "1:a:0",
-		"-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:color=0x0b0e13,format=yuv420p",
-		"-c:v", "libx264", "-tune", "stillimage", "-preset", "veryfast", "-r", "5"}
+	args := []string{"-y", "-i", video, "-i", song, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"}
 	args = append(args, audio...)
-	args = append(args, "-shortest", "-t", fmt.Sprint(length), "-movflags", "+faststart", "-f", "mp4", out)
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if len(msg) > 1000 {
-			msg = msg[len(msg)-1000:]
-		}
-		return 0, fmt.Errorf("ffmpeg: %v: %s", err, msg)
+	args = append(args, "-t", strconv.FormatFloat(seconds, 'f', 2, 64), "-movflags", "+faststart", "-f", "mp4", out)
+	cmd := ffmpeg(ctx, args...)
+	if err := ffmpegError(cmd, cmd.Run()); err != nil {
+		return 0, err
 	}
 	st, err := os.Stat(out)
 	if err != nil {
 		return 0, err
 	}
 	return st.Size(), nil
+}
+
+// ffmpeg prepares an ffmpeg command that logs only errors, which ffmpegError reports.
+func ffmpeg(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "ffmpeg", append([]string{"-nostdin", "-hide_banner", "-loglevel", "error"}, args...)...)
+	cmd.Stderr = &strings.Builder{}
+	return cmd
+}
+
+// waitFFmpeg waits for an ffmpeg command to end.
+func waitFFmpeg(cmd *exec.Cmd) error {
+	return ffmpegError(cmd, cmd.Wait())
+}
+
+// ffmpegError describes how an ffmpeg command failed, with the end of its log.
+func ffmpegError(cmd *exec.Cmd, err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := strings.TrimSpace(cmd.Stderr.(*strings.Builder).String())
+	if len(msg) > 1000 {
+		msg = msg[len(msg)-1000:]
+	}
+	return fmt.Errorf("ffmpeg: %v: %s", err, msg)
 }
 
 // download saves the song's original file.
