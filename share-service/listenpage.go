@@ -1,7 +1,9 @@
 package main
 
 // The listen along page's own parts; see pages.go for the rest. It tries to start playing by
-// itself and shows a Join button if the browser refuses.
+// itself and shows a Join button if the browser refuses. When the service tells the host about
+// listeners (LISTEN_WEBHOOK_URL), it always waits for Join, which has a box for the listener's name,
+// and then offers reactions and a message to send the host.
 
 const listenStyle = `summary { font-weight: 700; margin-top: 3rem; cursor: pointer; list-style: none; text-align: center; text-transform: lowercase; }
 summary::-webkit-details-marker { display: none; }
@@ -10,11 +12,32 @@ details[open] summary::after { content: " -"; }
 ol { padding-left: 1.5rem; }
 li { margin: .4rem 0; }
 li .button { float: right; width: 18ch; margin-left: .75rem; padding: 0 .6rem; font-size: .85rem; text-align: center; }
+/* Join, with the listener's name to its right when the host is told. */
+.joinbox { display: inline-flex; align-items: center; gap: .6rem; padding-right: .6rem; }
+.joinbox input, .reacts input { font: inherit; color: inherit; background: none; border: none; border-left: .5px solid var(--line); padding: 0 0 0 .6rem; width: 19ch; outline: none; }
+.joinbox input::placeholder, .reacts input::placeholder { color: var(--fg); opacity: .4; text-transform: lowercase; }
+.help { position: relative; display: inline-grid; place-items: center; width: 1.1em; height: 1.1em; border: .5px solid var(--line); border-radius: 50%; font-size: .75rem; line-height: 1; cursor: help; opacity: .7; }
+.help::after { content: attr(data-tip); position: absolute; bottom: calc(100% + .5rem); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .2rem .5rem; border: .5px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.help:hover::after, .help:focus-visible::after { opacity: 1; }
+/* Reactions: emoji shaded in the accent colour. Under the emoji is its silhouette in the accent
+   colour; over it, the emoji in grey, which lends the silhouette its light and shade. */
+.reacts { white-space: pre; }
+.reacts .inline { padding: 0 .1rem; }
+#more, #send { color: var(--accent); }
+.reacts input { border-left: none; padding-left: 0; }
+/* ⏭'s emoji is a filled key, so it is drawn as text, in the accent colour itself. */
+.glyph { display: inline-block; color: var(--accent); }
+.tint { position: relative; display: inline-block; color: transparent; text-shadow: 0 0 0 var(--accent); }
+.tint::after { content: attr(data-e); position: absolute; left: 0; top: 0; text-shadow: none; filter: grayscale(1) contrast(1.2); mix-blend-mode: luminosity; }
+.floater { position: fixed; pointer-events: none; z-index: 1; animation: float 1.2s ease-out forwards; }
+@keyframes float { to { transform: translateY(-3rem); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { @keyframes float { to { opacity: 0; } } }
 `
 
 const listenBody = `<div class="actions">
-<button id="join" hidden>Join</button>
+<span id="joinbox" class="button joinbox" hidden><button id="join" class="inline">Join</button><input id="name" maxlength="32" placeholder="username (optional)" autocomplete="nickname" aria-label="Your name (optional)" hidden><span id="help" class="help" tabindex="0" data-tip="lets the host know you're listening!" aria-label="lets the host know you're listening!" hidden>?</span></span>
 <button id="toggle" hidden>Pause</button>
+<span id="reacts" class="button reacts" hidden><span id="emojis"><button class="inline react" data-kind="fire" aria-label="Fire"><span class="tint" data-e="🔥">🔥</span></button> / <button class="inline react" data-kind="love" aria-label="Love it"><span class="tint" data-e="❤️">❤️</span></button> / <button class="inline react" data-kind="what" aria-label="What is this?"><span class="tint" data-e="❓">❓</span></button> / <button class="inline react" data-kind="skip" aria-label="Skip it"><span class="glyph">⏭︎</span></button> / <button id="more" class="inline" aria-label="Send a message">...</button></span><span id="say" hidden><input id="message" maxlength="50" placeholder="message" aria-label="Message to the host"> <button id="send" class="inline">send</button></span></span>
 <a id="songpage" class="button" target="_blank" rel="noopener" hidden>Song page</a>
 <a id="download" class="button" download hidden>Download</a>
 ` + openInButton + `</div>
@@ -59,15 +82,84 @@ function load() {
   audio.src = endpoint("audio", extra);
 }
 
+// Telling the host: once the visitor has joined, and when they react (LISTEN_WEBHOOK_URL).
+let notify = null; // whether the service tells the host, once the first state says
+let joined = false;
+const visitor = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+const nameKey = "listen-name";
+try { $("name").value = localStorage.getItem(nameKey) || ""; } catch (e) {}
+const listener = () => $("name").value.trim();
+const tell = (what, note) =>
+  fetch(endpoint(what), { method: "POST", body: JSON.stringify({ visitor, name: listener(), ...note }), keepalive: true }).catch(() => {});
+
+function setNotify(on) {
+  if (notify !== null) return;
+  notify = on;
+  $("name").hidden = $("help").hidden = !on;
+  if (on) { blocked = true; $("joinbox").hidden = false; } // wait for Join, and the name
+}
+
+function announce() {
+  if (joined) return;
+  joined = true;
+  if (!notify) return;
+  try { localStorage.setItem(nameKey, listener()); } catch (e) {}
+  tell("joined", {});
+  $("reacts").hidden = over;
+}
+
 function play() {
-  audio.play().then(() => { blocked = false; $("join").hidden = true; startVisualiser(); describe(); })
+  audio.play().then(() => { blocked = false; $("joinbox").hidden = true; startVisualiser(); describe(); announce(); })
     .catch(err => {
       if (err.name !== "NotAllowedError") return; // load errors arrive as "error" events
       blocked = true;
-      $("join").hidden = false;
+      $("joinbox").hidden = false;
       describe();
     });
 }
+
+// A copy of what was sent floats up from where it was clicked, and fades.
+function float(from, what) {
+  const box = from.getBoundingClientRect();
+  const copy = what.cloneNode(true);
+  copy.classList.add("floater");
+  copy.style.left = box.left + "px";
+  copy.style.top = box.top + "px";
+  copy.addEventListener("animationend", () => copy.remove());
+  document.body.append(copy);
+}
+
+for (const button of document.querySelectorAll(".react")) {
+  button.addEventListener("click", () => {
+    float(button, button.firstElementChild);
+    tell("react", { kind: button.dataset.kind });
+  });
+}
+
+function saying(on) {
+  $("emojis").hidden = on;
+  $("say").hidden = !on;
+  if (on) $("message").focus();
+  else $("message").value = "";
+}
+function sendMessage() {
+  const text = $("message").value.trim();
+  if (text) {
+    const bubble = document.createElement("span");
+    bubble.className = "tint";
+    bubble.dataset.e = bubble.textContent = "💬";
+    float($("send"), bubble);
+    tell("react", { kind: "say", text });
+  }
+  saying(false);
+}
+$("more").addEventListener("click", () => saying(true));
+$("send").addEventListener("click", sendMessage);
+$("message").addEventListener("keydown", e => {
+  if (e.key === "Enter") sendMessage();
+  else if (e.key === "Escape") saying(false);
+});
+$("name").addEventListener("keydown", e => { if (e.key === "Enter") $("join").click(); });
 
 // Drops the audio connection, so nothing more is downloaded.
 function disconnect() {
@@ -127,6 +219,7 @@ function show(next) {
 function linkExpired() {
   show(null);
   over = true;
+  $("reacts").hidden = true;
   setState("This link has expired. Open Listen along from Discord again.", true);
 }
 
@@ -136,7 +229,9 @@ async function poll() {
     const res = await fetch(endpoint("state"), { cache: "no-store" });
     if (res.status === 403 || res.status === 410) return linkExpired();
     if (!res.ok) throw new Error(res.status);
-    const next = (await res.json()).song;
+    const state = await res.json();
+    setNotify(!!state.notify);
+    const next = state.song;
     if (next && !next.paused) next.positionMs += (performance.now() - started) / 2 * next.playbackRate;
     show(next);
   } catch (e) {
@@ -154,7 +249,7 @@ audio.addEventListener("error", () => {
 });
 $("join").addEventListener("click", () => {
   blocked = false;
-  $("join").hidden = true;
+  $("joinbox").hidden = true;
   startVisualiser();
   play(); // inside the click, so the browser allows sound from here on
   describe();

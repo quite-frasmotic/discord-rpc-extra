@@ -12,6 +12,8 @@ services:
       SHARE_SECRET: change-me-to-a-long-random-string
       # API_KEY: openssl rand -hex 32        # optional: HTTP API for Apple Shortcuts
       # SERVICE_URL: https://share.example.com # optional: this service's public URL
+      # LISTEN_WEBHOOK_URL: https://discord.com/api/webhooks/... # optional: tell a channel when someone listens along
+      # LISTEN_WEBHOOK_MENTIONS: kira=123456789012345678 # optional: mention hosts in their notices
       # EMBED_MODE: video                    # song link previews: video (default), audio-video or audio
       VIDEO_DIR: /videos                     # keep preview videos across restarts (with the volume below)
       # VIDEO_CACHE_MB: "2048"               # space they may take

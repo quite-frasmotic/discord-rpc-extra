@@ -54,6 +54,14 @@ func main() {
 	default:
 		log.Fatalf("EMBED_MODE must be video, audio-video or audio, not %q", mode)
 	}
+	webhook := get("LISTEN_WEBHOOK_URL")
+	if webhook != "" && !strings.HasPrefix(webhook, "https://") {
+		log.Fatalf("LISTEN_WEBHOOK_URL must be an https:// URL")
+	}
+	mentions, err := parseMentions(get("LISTEN_WEBHOOK_MENTIONS"))
+	if err != nil {
+		log.Fatalf("LISTEN_WEBHOOK_MENTIONS: %v", err)
+	}
 	videoDir := get("VIDEO_DIR")
 	if videoDir == "" {
 		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
@@ -78,6 +86,7 @@ func main() {
 	srv := newServer(
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
+			ListenWebhook: webhook, Mentions: mentions,
 			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},

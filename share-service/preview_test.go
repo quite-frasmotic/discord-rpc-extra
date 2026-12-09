@@ -143,7 +143,7 @@ func TestPreviewTags(t *testing.T) {
 	width, height := previewSize(false)
 	for _, want := range []string{
 		`<meta property="og:title" content="Fish &amp; &#34;Chips&#34; - &lt;b&gt;Live&lt;/b&gt;">`,
-		`<meta property="og:description" content="3:00 - flac/96khz/900kbps file">`,
+		`<meta property="og:site_name" content="3:00 - flac/96khz/900kbps file">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`<meta property="og:image" content="https://share.example.com/id/html1/cosmos.png?` + strings.ReplaceAll(query, "&", "&amp;") + `">`,
 		fmt.Sprintf(`<meta property="og:image:width" content="%d">`, width),
@@ -255,26 +255,38 @@ func TestPreviewModes(t *testing.T) {
 	if strings.Contains(head, "og:audio") {
 		t.Error("video: also og:audio")
 	}
-	// Discord leaves out a video's description, so oEmbed gives it as the line above the title.
-	// The title names who shared the link, found among the users playing: alice.
+	// The length and file go at the top; who shared the link, found among the users playing (alice),
+	// in oEmbed's line above the title, as Discord leaves out a video's description.
 	head = tags(srv, "track1", "alice")
 	shared := strings.SplitN(srv.songQuery("track1", "alice", exp), "?", 2)[1]
 	for _, want := range []string{
-		`og:title" content="Test Artist - Test Song | alice has shared a song with you (preview below)">`,
+		`og:site_name" content="3:00 - flac/96khz/900kbps file">`,
+		`og:title" content="Test Artist - Test Song">`,
+		`og:description" content="alice has shared a song with you (preview below)">`,
 		`<link rel="alternate" type="application/json+oembed" href="https://share.example.com/id/track1/oembed.json?` + html.EscapeString(shared) + `">`,
 	} {
 		if !strings.Contains(head, want) {
 			t.Errorf("video shared by alice: no %s in\n%s", want, head)
 		}
 	}
-	if head = tags(srv, "track1", "dave"); !strings.Contains(head, `og:title" content="Test Artist - Test Song">`) {
+	oEmbed := func(query string) map[string]string {
+		w := get(srv, "GET", "/id/track1/oembed.json?"+query, "")
+		var answer map[string]string
+		if json.Unmarshal(w.Body.Bytes(), &answer); w.Header().Get("Content-Type") != "application/json" || answer["type"] != "link" || answer["version"] != "1.0" {
+			t.Errorf("oembed: %d %s", w.Code, w.Body)
+		}
+		return answer
+	}
+	if got := oEmbed(shared)["author_name"]; got != "alice has shared a song with you (preview below)" {
+		t.Errorf("oembed author: %q", got)
+	}
+	// Shared by someone not playing: no line, and no oEmbed.
+	head = tags(srv, "track1", "dave")
+	if strings.Contains(head, "og:description") || strings.Contains(head, "oembed") || !strings.Contains(head, `og:site_name" content="3:00`) {
 		t.Errorf("shared by someone not playing: %s", head)
 	}
-	w := get(srv, "GET", "/id/track1/oembed.json?"+shared, "")
-	var oEmbed map[string]string
-	if json.Unmarshal(w.Body.Bytes(), &oEmbed); w.Header().Get("Content-Type") != "application/json" ||
-		oEmbed["type"] != "link" || oEmbed["version"] != "1.0" || oEmbed["author_name"] != "3:00 - flac/96khz/900kbps file" {
-		t.Errorf("oembed: %d %s", w.Code, w.Body)
+	if got, ok := oEmbed(strings.SplitN(srv.songQuery("track1", "dave", exp), "?", 2)[1])["author_name"]; ok {
+		t.Errorf("oembed author for dave: %q", got)
 	}
 	query := strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
 	if w := get(srv, "GET", "/id/track1/video.mp4?"+query, ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || w.Body.String() != "mp4 copy\n" {

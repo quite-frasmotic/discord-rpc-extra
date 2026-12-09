@@ -94,10 +94,7 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 	page := s.selfURL(r) + "/id/" + id
 	query := "?exp=" + url.QueryEscape(exp) + "&sig=" + url.QueryEscape(sig)
 	song := joinNonEmpty(" - ", info.Artist, info.Title)
-	title := song
-	if by := songSharer(s.cfg.Secret, id, exp, sig, s.playingUsers(ctx)); by != "" {
-		title = joinNonEmpty(" | ", song, by+" has shared a song with you (preview below)")
-	}
+	shared := s.sharedLine(ctx, id, exp, sig)
 	audio, audioType := page+"/audio"+query, info.ContentType
 	if audioType == "" {
 		audioType = "audio/mpeg"
@@ -116,21 +113,34 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 	}
 	kind, card, oEmbed := "music.song", "summary_large_image", ""
 	if (s.cfg.EmbedMode == "video" || s.cfg.EmbedMode == "audio-video") && media != nil {
-		// Discord leaves out a video's description, so it comes as oEmbed's author line instead.
 		kind, card = "video.other", "player"
-		oEmbed = fmt.Sprintf("<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\">\n",
-			html.EscapeString(page+"/oembed.json"+query))
+		if shared != "" {
+			// Discord leaves out a video's description, so it comes as oEmbed's author line instead.
+			oEmbed = fmt.Sprintf("<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\">\n",
+				html.EscapeString(page+"/oembed.json"+query))
+		}
 	}
+	// The length and file go in the small line at the top, where a site's name would.
 	tags := []metaTag{
 		{"property", "og:type", kind},
-		{"property", "og:title", title},
-		{"property", "og:description", songDescription(info)},
+		{"property", "og:site_name", songDescription(info)},
+		{"property", "og:title", song},
+		{"property", "og:description", shared},
 	}
 	tags = append(tags, pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song), card)...)
 	return headTags(append(tags, media...)) + oEmbed
 }
 
-// songDescription is the line below a song preview's title: "3:00 - flac/96khz/800kbps file".
+// sharedLine says who shared a song link, when one of the users playing did: "kira has shared a
+// song with you (preview below)", or "".
+func (s *Server) sharedLine(ctx context.Context, id, exp, sig string) string {
+	if by := songSharer(s.cfg.Secret, id, exp, sig, s.playingUsers(ctx)); by != "" {
+		return by + " has shared a song with you (preview below)"
+	}
+	return ""
+}
+
+// songDescription is the line at the top of a song preview: "3:00 - flac/96khz/800kbps file".
 func songDescription(info songInfo) string {
 	length := ""
 	if info.Duration > 0 {
@@ -143,21 +153,17 @@ func songDescription(info songInfo) string {
 	return joinNonEmpty(" - ", length, file)
 }
 
-// serveOEmbed gives a video preview its description, as the oEmbed author line Discord shows above
-// the title.
-func (s *Server) serveOEmbed(w http.ResponseWriter, r *http.Request, id string) {
+// serveOEmbed gives a video preview its description, who shared it, as the oEmbed author line
+// Discord shows above the title.
+func (s *Server) serveOEmbed(w http.ResponseWriter, r *http.Request, id, exp, sig string) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	info, err := s.lookupSong(ctx, id)
-	if err != nil {
-		log.Printf("[%s] oembed: %v", id, err)
-	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
-		"version":     "1.0",
-		"type":        "link",
-		"author_name": songDescription(info),
-	})
+	answer := map[string]string{"version": "1.0", "type": "link"}
+	if shared := s.sharedLine(ctx, id, exp, sig); shared != "" {
+		answer["author_name"] = shared
+	}
+	json.NewEncoder(w).Encode(answer)
 }
 
 // audioSpec describes a song's file, as "flac/96khz/800kbps", from what Navidrome knows.

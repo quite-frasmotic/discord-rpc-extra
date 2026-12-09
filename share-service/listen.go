@@ -204,6 +204,10 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 		s.handleArt(w, r, user)
 	case "download":
 		s.handleDownload(w, r, user)
+	case "joined":
+		s.handleNotice(w, r, user, false)
+	case "react":
+		s.handleNotice(w, r, user, true)
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}
@@ -233,8 +237,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 		SongPage     string  `json:"songPage"` // relative to the listen page
 	}
 	var res struct {
-		Song *song `json:"song"`
+		Song   *song `json:"song"`
+		Notify bool  `json:"notify"` // joining and reacting tell the host (joined.go)
 	}
+	res.Notify = s.cfg.ListenWebhook != ""
 	if e != nil {
 		res.Song = &song{
 			ID: e.ID, Title: e.Title, Artist: e.Artist, Album: e.Album, Duration: e.Duration,

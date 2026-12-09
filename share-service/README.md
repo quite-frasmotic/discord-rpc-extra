@@ -39,6 +39,14 @@ and the expiry (24 hours).
   The Download buttons serve the original file of songs the user played in the last 24 hours
   (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
+- With `LISTEN_WEBHOOK_URL` set, a Discord channel hears from listeners. The page waits for **Join**,
+  which has a box for an optional name ("lets the host know you're listening!"), and the channel is
+  told "🎧 Sam joined <user>'s listen along: <artist> - <title>" (or "Someone") once the audio
+  starts. Then a button beside Pause sends 🔥, ❤️, ❓ or ⏭ about the song playing ("🔥 Sam thinks
+  this is fire (<artist> - <title>)"), or with "..." a message of up to 50 characters ("💬 Sam:
+  <message>"). Names are whatever the listener types: nobody signs in. With
+  `LISTEN_WEBHOOK_MENTIONS`, the host's Discord account is mentioned in each notice. A visitor is
+  announced once a minute and may react every second.
 - The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence,
   `fonts/LICENSE-Hactor`) and the visualiser [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
   (SIL OFL, `fonts/OFL-JetBrainsMono.txt`), both served by this service.
@@ -52,9 +60,9 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 
 - **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
-- **Song pages:** artist and title, then "| <user> has shared a song with you (preview below)"
-  when the preview can tell who shared it, the length and file (e.g. `4:01 - flac/96khz/800kbps file`),
-  the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
+- **Song pages:** the length and file at the top (e.g. `4:01 - flac/96khz/800kbps file`, as
+  `og:site_name`), artist and title, "<user> has shared a song with you (preview below)" when the
+  preview can tell who shared it, the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the song's cosmos moving to its music, as the page's visualiser
     does, from the big bang as the song starts to the wave running back in after it ends, with the
     song's audio, at 620x366 (Discord shows it smaller still). The service hears the song as the
@@ -72,7 +80,7 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
   - `audio`: the original file as `og:audio`. Discord does not play it.
 
   Discord leaves out a video preview's description, so with a video (`video` and `audio-video`)
-  the length and file come as an oEmbed author line (`/id/<trackId>/oembed.json`), which Discord
+  who shared it comes as an oEmbed author line (`/id/<trackId>/oembed.json`), which Discord
   shows above the title.
 
   Try a link in Discord's [Embed Debugger](https://discord.com/developers/embeds).
@@ -116,6 +124,8 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
    | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
+   | `LISTEN_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
+   | `LISTEN_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
    To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on

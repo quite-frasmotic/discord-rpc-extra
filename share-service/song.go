@@ -122,7 +122,7 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		s.serveVideo(w, r, id)
 		return
 	case "oembed.json":
-		s.serveOEmbed(w, r, id)
+		s.serveOEmbed(w, r, id, exp, sig)
 		return
 	case "audio":
 		s.relay(w, r, "stream", streamParams(id, q), "")

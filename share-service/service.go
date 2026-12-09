@@ -34,12 +34,14 @@ func (s *Server) linkExpired(exp string) bool {
 }
 
 type config struct {
-	Secret     string
-	APIKey     string // enables the HTTP API (api.go) when set
-	ServiceURL string // this service's public URL, for links the API hands out; optional
-	EmbedMode  string // how song page previews offer the song: video, audio-video or audio (preview.go)
-	VideoDir   string // where videos for previews are kept (video.go)
-	VideoCache int64  // bytes they may take, or 0 for the default
+	Secret        string
+	APIKey        string            // enables the HTTP API (api.go) when set
+	ServiceURL    string            // this service's public URL, for links the API hands out; optional
+	ListenWebhook string            // a Discord webhook told when someone joins a listen along (joined.go); optional
+	Mentions      map[string]string // Navidrome user to Discord user ID, mentioned in their notices
+	EmbedMode     string            // how song page previews offer the song: video, audio-video or audio (preview.go)
+	VideoDir      string            // where videos for previews are kept (video.go)
+	VideoCache    int64             // bytes they may take, or 0 for the default
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -48,10 +50,12 @@ type Server struct {
 	navidrome *subsonicClient
 	now       func() time.Time
 
-	listen listenState
-	songs  songCache
-	videos *videoMaker
-	open   openLinks
+	listen  listenState
+	songs   songCache
+	videos  *videoMaker
+	open    openLinks
+	joined  notices // listen along joins announced (joined.go)
+	reacted notices // and reactions
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
@@ -67,7 +71,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusOK, "ok")
 	case strings.HasPrefix(p, "/api/"):
 		s.handleAPI(w, r)
-	case r.Method != http.MethodGet && r.Method != http.MethodHead:
+	case r.Method != http.MethodGet && r.Method != http.MethodHead &&
+		!(r.Method == http.MethodPost && strings.HasPrefix(p, "/listen/") && (strings.HasSuffix(p, "/joined") || strings.HasSuffix(p, "/react"))):
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/fonts/"):
 		serveFont(w, r, strings.TrimPrefix(p, "/fonts/"))
