@@ -113,10 +113,10 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		} else if s.cfg.EmbedMode == "video" {
 			s.videos.start(id) // the visitor may post the link next
 		}
-		servePage(w, songPage, tags)
+		servePage(w, s.songHTML, tags)
 		return
 	case "cosmos.png":
-		servePreview(w, id, false)
+		s.servePreview(w, id, false)
 		return
 	case "video.mp4":
 		s.serveVideo(w, r, id)

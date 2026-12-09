@@ -14,6 +14,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"log"
 	"math"
@@ -43,6 +44,9 @@ const (
 // videoSuffix ends the name of each song's video. It changes when videos look different, so the
 // earlier ones are made again: ".mp4" had the still picture, ".cosmos.mp4" moved at 930x550.
 const videoSuffix = ".cosmos2.mp4"
+
+// name is the file name of a song's video, in the service's colours.
+func (v *videoMaker) name(id string) string { return id + "." + v.s.cfg.Theme.videoKey() + videoSuffix }
 
 // defaultVideoCache is how much space videos may take, unless VIDEO_CACHE_MB says otherwise.
 const defaultVideoCache = 2 << 30
@@ -127,7 +131,7 @@ func (v *videoMaker) ready(id string, wait time.Duration) bool {
 }
 
 func (v *videoMaker) make(id string) (string, error) {
-	file := filepath.Join(v.dir, id+videoSuffix)
+	file := filepath.Join(v.dir, v.name(id))
 	if _, err := os.Stat(file); err == nil {
 		now := time.Now()
 		os.Chtimes(file, now, now) // used: the cleaner keeps the most recently used
@@ -151,7 +155,7 @@ func (v *videoMaker) make(id string) (string, error) {
 	}
 
 	moving := filepath.Join(work, "cosmos.mp4")
-	frames, err := renderCosmos(ctx, id, song, moving, videoMaxSeconds)
+	frames, err := v.renderCosmos(ctx, id, song, moving, videoMaxSeconds)
 	if err != nil {
 		return "", err
 	}
@@ -202,7 +206,7 @@ func probeCodec(ctx context.Context, file string) string {
 // renderCosmos makes a silent video, at out, of the song's cosmos moving to the first length
 // seconds of its music, and returns how many frames it has: a little more than the music. One ffmpeg decodes the song for the
 // analyser, as mono samples at its rate; another encodes the frames.
-func renderCosmos(ctx context.Context, id, song, out string, length int) (int, error) {
+func (v *videoMaker) renderCosmos(ctx context.Context, id, song, out string, length int) (int, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel() // stops the decoder if the encoder fails
 	decode := ffmpeg(ctx, "-i", song, "-map", "0:a:0", "-t", fmt.Sprint(length),
@@ -233,7 +237,7 @@ func renderCosmos(ctx context.Context, id, song, out string, length int) (int, e
 	// ends, the sky stops, the wave runs back in, and the speck stays a moment. Hearing and moving
 	// go frame by frame here; the frames are drawn alongside (framePipe).
 	s, a, m := newSky(id), newAnalyser(), &motion{}
-	pipe := newFramePipe(frames, s, newBang(id), frameWorkers())
+	pipe := newFramePipe(frames, v.s.palette, s, newBang(id), frameWorkers())
 	const dt = 1.0 / videoFPS
 	var heard [fftSize]float32 // the latest samples, oldest first
 	hop := analyserRate / videoFPS
@@ -305,7 +309,7 @@ type frameJob struct {
 	frame chan []byte // the frame, once drawn
 }
 
-func newFramePipe(w io.Writer, s sky, b bigBang, workers int) *framePipe {
+func newFramePipe(w io.Writer, palette color.Palette, s sky, b bigBang, workers int) *framePipe {
 	p := &framePipe{
 		jobs: make(chan *frameJob, 2*workers), order: make(chan *frameJob, 4*workers),
 		free: make(chan []byte, 8*workers), written: make(chan struct{}),
@@ -314,7 +318,7 @@ func newFramePipe(w io.Writer, s sky, b bigBang, workers int) *framePipe {
 		p.workers.Add(1)
 		go func() {
 			defer p.workers.Done()
-			f := newFrameWriter()
+			f := newFrameWriter(palette)
 			for j := range p.jobs {
 				var frame []byte
 				select {

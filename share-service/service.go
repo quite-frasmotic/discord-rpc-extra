@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html"
+	"image/color"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -44,6 +45,7 @@ type config struct {
 	VideoDir      string            // where videos for previews are kept (video.go)
 	VideoCache    int64             // bytes they may take, or 0 for the default
 	SiteName      string            // what the listen page calls its link to the song page; optional
+	Theme         theme             // the pages' colours (theme.go); the zero theme is the default
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -51,7 +53,9 @@ type Server struct {
 	cfg        config
 	navidrome  *subsonicClient
 	now        func() time.Time
-	listenHTML string // listenPage, with the site name
+	listenHTML string        // listenPage, with the site name and colours
+	songHTML   string        // songPage, with the colours
+	palette    color.Palette // what previews are drawn in
 
 	listen  listenState
 	songs   songCache
@@ -65,8 +69,13 @@ func newServer(cfg config, nd *subsonicClient) *Server {
 	if cfg.SiteName == "" {
 		cfg.SiteName = "song page"
 	}
-	s := &Server{cfg: cfg, navidrome: nd, now: time.Now}
-	s.listenHTML = strings.Replace(listenPage, siteNameMark, html.EscapeString(cfg.SiteName), 1)
+	if cfg.Theme == (theme{}) {
+		cfg.Theme = defaultTheme
+	}
+	s := &Server{cfg: cfg, navidrome: nd, now: time.Now, palette: cfg.Theme.palette()}
+	colours := strings.NewReplacer(themeMark, cfg.Theme.css())
+	s.listenHTML = colours.Replace(strings.Replace(listenPage, siteNameMark, html.EscapeString(cfg.SiteName), 1))
+	s.songHTML = colours.Replace(songPage)
 	s.videos = newVideoMaker(s, cfg.VideoDir)
 	return s
 }

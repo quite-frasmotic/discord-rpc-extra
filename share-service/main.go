@@ -16,6 +16,8 @@
 //	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 //	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
 //	SITE_NAME             optional: what the listen page calls its link to the song page
+//	ACCENT_COLOUR, BACKGROUND_COLOUR, TEXT_COLOUR, ERROR_COLOUR
+//	                      optional: the pages' colours, as #rrggbb (theme.go)
 package main
 
 import (
@@ -63,6 +65,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("LISTEN_WEBHOOK_MENTIONS: %v", err)
 	}
+	colours, err := parseTheme(get)
+	if err != nil {
+		log.Fatal(err)
+	}
 	videoDir := get("VIDEO_DIR")
 	if videoDir == "" {
 		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
@@ -88,7 +94,7 @@ func main() {
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
 			ListenWebhook: webhook, Mentions: mentions,
-			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, SiteName: get("SITE_NAME"),
+			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, SiteName: get("SITE_NAME"), Theme: colours,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

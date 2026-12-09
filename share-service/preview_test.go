@@ -135,7 +135,7 @@ func TestPreviewTags(t *testing.T) {
 	query := strings.SplitN(srv.songQuery("html1", "", exp), "?", 2)[1]
 
 	// People get the page as it is; bots get it with tags that describe the song.
-	if w := get(srv, "GET", "/id/html1?"+query, "Mozilla/5.0 Chrome/140"); w.Body.String() != songPage {
+	if w := get(srv, "GET", "/id/html1?"+query, "Mozilla/5.0 Chrome/140"); w.Body.String() != srv.songHTML {
 		t.Error("people get preview tags")
 	}
 	page := get(srv, "GET", "/id/html1?"+query, bot).Body.String()
@@ -155,7 +155,7 @@ func TestPreviewTags(t *testing.T) {
 			t.Errorf("song page: no %s in\n%s", want, head)
 		}
 	}
-	if strings.Count(page, "<title>") != 1 || !strings.HasSuffix(page, songPage[strings.Index(songPage, "<title>"):]) {
+	if strings.Count(page, "<title>") != 1 || !strings.HasSuffix(page, srv.songHTML[strings.Index(srv.songHTML, "<title>"):]) {
 		t.Error("the tags changed the page")
 	}
 
@@ -389,15 +389,15 @@ func TestCleanVideos(t *testing.T) {
 		}
 		os.Chtimes(path, now.Add(-age), now.Add(-age))
 	}
-	put("new"+videoSuffix, 1000, time.Minute)
-	put("used"+videoSuffix, 1000, 72*time.Hour)   // the oldest, but used now
-	put("unused"+videoSuffix, 1000, 48*time.Hour) // would go over the space
-	put("old.mp4", 10, 0)                         // earlier kinds of video
+	put(v.name("new"), 1000, time.Minute)
+	put(v.name("used"), 1000, 72*time.Hour)   // the oldest, but used now
+	put(v.name("unused"), 1000, 48*time.Hour) // would go over the space
+	put("old.mp4", 10, 0)                     // earlier kinds of video
 	put("older.cosmos.mp4", 10, 0)
 	put("making-123/", 0, time.Minute)
 	put("leftover-456/", 0, time.Hour)
 	// Using a video keeps it.
-	if file, err := v.make("used"); err != nil || filepath.Base(file) != "used"+videoSuffix {
+	if file, err := v.make("used"); err != nil || filepath.Base(file) != v.name("used") {
 		t.Fatalf("used: %s %v", file, err)
 	}
 	v.cleanVideos()
@@ -406,7 +406,7 @@ func TestCleanVideos(t *testing.T) {
 	for _, e := range entries {
 		left = append(left, e.Name())
 	}
-	if want := []string{"making-123", "new" + videoSuffix, "used" + videoSuffix}; !slices.Equal(left, want) {
+	if want := []string{"making-123", v.name("new"), v.name("used")}; !slices.Equal(left, want) {
 		t.Errorf("left %v, want %v", left, want)
 	}
 }

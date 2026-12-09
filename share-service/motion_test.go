@@ -109,7 +109,7 @@ func TestAnalyser(t *testing.T) {
 
 // Frames are the video's size, with the sky's colours: background where it is dark.
 func TestFrames(t *testing.T) {
-	f := newFrameWriter()
+	f := newFrameWriter(defaultTheme.palette())
 	w, h := videoSize()
 	if frameBytes() != w*h*3/2 || w%2 != 0 || h%2 != 0 {
 		t.Fatalf("frames of %d bytes for %dx%d", frameBytes(), w, h)
@@ -229,7 +229,7 @@ func TestFramePipe(t *testing.T) {
 		poses = append(poses, m.advance(s, bins, 0.05))
 	}
 	birth := func(i int) float64 { return float64(i) * 0.04 } // through the big bang
-	f := newFrameWriter()
+	f := newFrameWriter(defaultTheme.palette())
 	var want bytes.Buffer
 	frame := make([]byte, frameBytes())
 	for i, p := range poses {
@@ -238,7 +238,7 @@ func TestFramePipe(t *testing.T) {
 	}
 
 	var got bytes.Buffer
-	pipe := newFramePipe(&got, s, b, 4)
+	pipe := newFramePipe(&got, defaultTheme.palette(), s, b, 4)
 	for i, p := range poses {
 		if !pipe.add(p, birth(i)) {
 			t.Fatal("add failed")
@@ -252,7 +252,7 @@ func TestFramePipe(t *testing.T) {
 	}
 
 	// When writing fails, adding stops and close says why.
-	pipe = newFramePipe(failingWriter{}, s, b, 4)
+	pipe = newFramePipe(failingWriter{}, defaultTheme.palette(), s, b, 4)
 	added := 0
 	for added < 1000 && pipe.add(poses[0], 1) {
 		added++

@@ -125,6 +125,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
    | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
+   | `ACCENT_COLOUR`, `BACKGROUND_COLOUR`, `TEXT_COLOUR`, `ERROR_COLOUR` | optional: the pages' colours as `#rrggbb`, by default `#03f807`, `#0b0e13`, `#e6edf3` and `#f85149`. Previews are drawn in the background and text colours, and Discord edges embeds with the accent |
    | `SITE_NAME` | optional: what the listen along page's "open in..." calls the song page, default `song page` |
    | `LISTEN_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
    | `LISTEN_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |

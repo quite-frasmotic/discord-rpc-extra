@@ -195,7 +195,7 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 			text(w, http.StatusNotFound, "Not found")
 			return
 		}
-		servePreview(w, id, true)
+		s.servePreview(w, id, true)
 	case "state":
 		s.handleState(w, r, user)
 	case "audio":

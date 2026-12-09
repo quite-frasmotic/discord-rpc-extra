@@ -75,7 +75,7 @@ const pageStyle = `@font-face { font-family: "JetBrains Mono"; src: url("../font
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Italic.woff2") format("woff2"); font-style: italic; font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
-:root { color-scheme: dark; --bg: #0b0e13; --fg: #e6edf3; --accent: #03f807; --bad: #f85149; --line: rgba(230, 237, 243, .3); }
+` + themeMark + `
 body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; transition: background-color 2s; }
 /* The title may use the whole width of the window; on phones that is the page width anyway. */
 h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; width: calc(100vw - 2rem); margin: 0 0 0 calc(50% - 50vw + 1rem); overflow-wrap: anywhere; }
@@ -94,7 +94,7 @@ h1, #artist, .state { text-align: center; }
 #vibe .oooo { font-style: italic; }
 /* Turning oooo mode on lights the letters up one after another (each has its own delay). */
 #vibe.wave span span { animation: light .6s ease-in-out; }
-@keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(3, 248, 7, .7); } }
+@keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(var(--accent-rgb), .7); } }
 .arrow { border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
 /* The buttons may use the whole width of the window too, so "open in..." has room to open. */
@@ -116,7 +116,7 @@ body.vibe :is(h1, #artist, .state, .timeline, .actions, details, footer, .arrow)
 body.vibe #vis { font-size: min(22.75px, calc((100vw - 5rem) / 27.1)); }
 #glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; }
 #glow span { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform;
-  background: radial-gradient(closest-side, rgba(3, 248, 7, .15), rgba(3, 248, 7, .05) 60%, transparent); }
+  background: radial-gradient(closest-side, rgba(var(--accent-rgb), .15), rgba(var(--accent-rgb), .05) 60%, transparent); }
 `
 
 // pageScript is the script both pages start with. Browsers only allow sound after a click unless
@@ -530,14 +530,22 @@ function crest(x, y, front, s) {
 
 // Pictures: showPicture sweeps an emoji's shape onto the visualiser with a wave like the big bang's,
 // covering it, and as soon as all of it is there a second wave sweeps the visualiser back.
-const UNVEIL = 0.7; // seconds for each wave
+const UNVEIL = 0.7; // seconds for a wave to sweep out past the corners
 const shapes = {};
-let picture = null; // { grid, start }
+let picture = null; // { grid, shown, start }: shown is when the first wave has uncovered all of it
 
 function showPicture(emoji) {
   shapes[emoji] = shapes[emoji] || shapeOf(emoji);
-  picture = { grid: shapes[emoji], start: performance.now() };
+  picture = { grid: shapes[emoji], shown: uncovered(shapes[emoji]), start: performance.now() };
   draw();
+}
+
+// uncovered says how many seconds a wave takes to go past all of a shape's points, the band of
+// the wave included.
+function uncovered(grid) {
+  let reach = 0;
+  grid.forEach((row, y) => row.forEach((ch, x) => { if (ch !== " ") reach = Math.max(reach, fromMiddle(x, y) + 1); }));
+  return UNVEIL * (1 - Math.sqrt(1 - Math.min(1, reach / waveFront(1)))); // waveFront, solved for s
 }
 
 // shapeOf draws the emoji, and reads it back as the visualiser's points: brighter where it is
@@ -571,9 +579,9 @@ function shapeOf(emoji) {
 function unveil(grid) {
   if (!picture) return grid;
   const t = (performance.now() - picture.start) / 1000;
-  if (t >= 2 * UNVEIL) picture = null;
+  if (t >= picture.shown + UNVEIL) picture = null;
   if (!picture || still) return picture ? picture.grid : grid;
-  const coming = t < UNVEIL, s = coming ? t / UNVEIL : t / UNVEIL - 1, front = waveFront(s);
+  const coming = t < picture.shown, s = (coming ? t : t - picture.shown) / UNVEIL, front = waveFront(s);
   return grid.map((row, y) => row.map((ch, x) => crest(x, y, front, s) || ((fromMiddle(x, y) < front) === coming ? picture.grid[y][x] : ch)));
 }
 

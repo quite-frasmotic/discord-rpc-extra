@@ -55,7 +55,7 @@ func headTags(tags []metaTag) string {
 
 // pictureTags show a cosmos picture (large, with the "summary_large_image" card), with the accent
 // colour down the side.
-func pictureTags(src string, caption bool, alt, card string) []metaTag {
+func (s *Server) pictureTags(src string, caption bool, alt, card string) []metaTag {
 	w, h := previewSize(caption)
 	return []metaTag{
 		{"name", "twitter:card", card},
@@ -64,7 +64,7 @@ func pictureTags(src string, caption bool, alt, card string) []metaTag {
 		{"property", "og:image:width", strconv.Itoa(w)},
 		{"property", "og:image:height", strconv.Itoa(h)},
 		{"property", "og:image:alt", alt},
-		{"name", "theme-color", "#03f807"},
+		{"name", "theme-color", colourHex(s.cfg.Theme.Accent)},
 	}
 }
 
@@ -127,7 +127,7 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 		{"property", "og:title", song},
 		{"property", "og:description", shared},
 	}
-	tags = append(tags, pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song), card)...)
+	tags = append(tags, s.pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song), card)...)
 	return headTags(append(tags, media...)) + oEmbed
 }
 
@@ -220,13 +220,13 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 		{"property", "og:description", song},
 	}
 	alt := joinNonEmpty(" ", "The visualiser's cosmos for", song) + `, and "care to listen with me?"`
-	return headTags(append(tags, pictureTags(picture, true, alt, "summary_large_image")...))
+	return headTags(append(tags, s.pictureTags(picture, true, alt, "summary_large_image")...))
 }
 
 // servePreview sends the cosmos picture of a song (the empty ID gives the sky the page starts with).
-func servePreview(w http.ResponseWriter, id string, caption bool) {
+func (s *Server) servePreview(w http.ResponseWriter, id string, caption bool) {
 	var buf bytes.Buffer
-	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, drawPreview(id, caption)); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, drawPreview(id, caption, s.palette)); err != nil {
 		text(w, http.StatusInternalServerError, "Could not draw the picture")
 		return
 	}
@@ -246,11 +246,6 @@ const (
 	captionGap             = 24 // between the sky and the caption
 	captionOpacity         = 140
 	skyGlyphs              = ".:+*oO@-|\\/" // in the glyph image: the points, then the big bang's rays
-)
-
-var (
-	previewBackground = color.RGBA{0x0b, 0x0e, 0x13, 0xff} // the page's colours
-	previewText       = color.RGBA{0xe6, 0xed, 0xf3, 0xff}
 )
 
 //go:embed fonts/preview-points.png fonts/video-points.png fonts/preview-caption.png
@@ -323,9 +318,9 @@ func previewSky(s sky) [cosmosRows][cosmosCols]byte {
 
 // drawPreview draws the cosmos of a song. Every pixel lies between the background and the text
 // colour, so the picture has a palette of the 256 steps between them.
-func drawPreview(id string, caption bool) *image.Paletted {
+func drawPreview(id string, caption bool, palette color.Palette) *image.Paletted {
 	w, h := previewSize(caption)
-	img := image.NewPaletted(image.Rect(0, 0, w, h), previewPalette)
+	img := image.NewPaletted(image.Rect(0, 0, w, h), palette)
 	drawSky(img, pictureFont, previewSky(newSky(id)))
 	if caption {
 		top := pictureFont.margin + cosmosRows*pictureFont.cellH + captionGap - glyphPad
@@ -346,16 +341,6 @@ func drawSky(img *image.Paletted, f skyFont, grid [cosmosRows][cosmosCols]byte) 
 		}
 	}
 }
-
-var previewPalette = func() color.Palette {
-	palette := make(color.Palette, 256)
-	for i := range palette {
-		mix := func(from, to uint8) uint8 { return uint8((int(from)*(255-i) + int(to)*i + 127) / 255) }
-		b, t := previewBackground, previewText
-		palette[i] = color.RGBA{mix(b.R, t.R), mix(b.G, t.G), mix(b.B, t.B), 0xff}
-	}
-	return palette
-}()
 
 // ink lays the part from of glyphs over img with its top left corner at (x, y), at opacity (of 255).
 // Videos draw thousands of pictures, so it works on rows of pixels.

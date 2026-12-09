@@ -8,6 +8,7 @@ package main
 import (
 	"hash/fnv"
 	"image"
+	"image/color"
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
@@ -282,10 +283,10 @@ func frameBytes() int {
 	return w * h * 3 / 2
 }
 
-func newFrameWriter() *frameWriter {
+func newFrameWriter(palette color.Palette) *frameWriter {
 	w, h := videoSize()
-	f := &frameWriter{img: image.NewPaletted(image.Rect(0, 0, w, h), previewPalette), w: w, h: h}
-	for i, c := range previewPalette {
+	f := &frameWriter{img: image.NewPaletted(image.Rect(0, 0, w, h), palette), w: w, h: h}
+	for i, c := range palette {
 		r, g, b, _ := c.RGBA()
 		R, G, B := float64(r>>8), float64(g>>8), float64(b>>8)
 		// BT.601 in TV range, as ffmpeg makes yuv420p from RGB.
