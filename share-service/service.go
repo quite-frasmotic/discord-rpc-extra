@@ -29,6 +29,7 @@ type config struct {
 	ServiceURL string // this service's public URL, for links the API hands out; optional
 	EmbedMode  string // how song page previews offer the song: video, audio-video or audio (preview.go)
 	VideoDir   string // where videos for previews are kept (video.go)
+	VideoCache int64  // bytes they may take, or 0 for the default
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).

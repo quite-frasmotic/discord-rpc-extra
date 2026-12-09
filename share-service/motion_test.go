@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os/exec"
@@ -109,10 +111,11 @@ func TestAnalyser(t *testing.T) {
 func TestFrames(t *testing.T) {
 	f := newFrameWriter()
 	w, h := videoSize()
-	frame := f.draw(previewSky(newSky("playing1")))
-	if len(frame) != w*h*3/2 {
-		t.Fatalf("frame of %d bytes, want %d", len(frame), w*h*3/2)
+	if frameBytes() != w*h*3/2 || w%2 != 0 || h%2 != 0 {
+		t.Fatalf("frames of %d bytes for %dx%d", frameBytes(), w, h)
 	}
+	frame := make([]byte, frameBytes())
+	f.draw(frame, previewSky(newSky("playing1")))
 	if frame[0] != f.y[0] || frame[len(frame)-1] != f.v[0] {
 		t.Error("corner is not the background")
 	}
@@ -213,3 +216,52 @@ console.log(JSON.stringify(input.moments.map(m => {
 		}
 	}
 }
+
+// The frames drawn alongside come out in order, as drawn one by one.
+func TestFramePipe(t *testing.T) {
+	s, b, m := newSky("playing1"), newBang("playing1"), &motion{}
+	var poses []pose
+	bins := make([]uint8, fftSize/2)
+	for i := range 60 {
+		for k := range bins {
+			bins[k] = uint8(k * i)
+		}
+		poses = append(poses, m.advance(s, bins, 0.05))
+	}
+	birth := func(i int) float64 { return float64(i) * 0.04 } // through the big bang
+	f := newFrameWriter()
+	var want bytes.Buffer
+	frame := make([]byte, frameBytes())
+	for i, p := range poses {
+		f.draw(frame, b.universe(p.sky(s), birth(i)))
+		want.Write(frame)
+	}
+
+	var got bytes.Buffer
+	pipe := newFramePipe(&got, s, b, 4)
+	for i, p := range poses {
+		if !pipe.add(p, birth(i)) {
+			t.Fatal("add failed")
+		}
+	}
+	if n, err := pipe.close(); n != len(poses) || err != nil {
+		t.Fatalf("%d frames, %v", n, err)
+	}
+	if !bytes.Equal(got.Bytes(), want.Bytes()) {
+		t.Error("the frames differ from those drawn one by one")
+	}
+
+	// When writing fails, adding stops and close says why.
+	pipe = newFramePipe(failingWriter{}, s, b, 4)
+	added := 0
+	for added < 1000 && pipe.add(poses[0], 1) {
+		added++
+	}
+	if n, err := pipe.close(); added == 1000 || n != 0 || err == nil {
+		t.Errorf("failing writer: added %d, wrote %d, %v", added, n, err)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }

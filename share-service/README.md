@@ -50,16 +50,17 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 - **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
 - **Song pages:** artist and title, the length and file (e.g. `4:01 - flac/96khz/800kbps file`),
-  the song's cosmos, and the song in one of
-  fxdrome's modes, set with `EMBED_MODE`:
+  the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the song's cosmos moving to its music, as the page's visualiser
     does, from the big bang as the song starts to the wave running back in after it ends, with the
-    song's audio. The service hears the song as the page's analyser does and draws each frame at
-    20 fps; ffmpeg decodes the song and encodes the frames. Making it starts as soon as a link is
-    made through the API or someone opens the song page, so it is usually ready by the time the
-    link is posted (about 7 seconds for four minutes on an Apple M-series Mac; allow longer on a
-    small server), and it is kept while links work. A preview only offers a finished video: one
-    still being made after 4 seconds would time out, so the preview shows the picture alone.
+    song's audio, at 620x366 (Discord shows it smaller still). The service hears the song as the
+    page's analyser does and draws the frames at 20 fps on a few cores; ffmpeg decodes the song and
+    encodes the frames. Making it starts as soon as a link is made through the API or someone opens
+    the song page, so it is usually ready by the time the link is posted (about 2 seconds for four
+    minutes on an Apple M-series Mac; allow longer on a small server). Each song's video is kept
+    for later links to it, up to `VIDEO_CACHE_MB` in all, the least recently used going first. A
+    preview only offers a finished video: one still being made after 4 seconds would time out, so
+    the preview shows the picture alone.
     AAC, MP3, FLAC and Opus audio is copied as it is; other formats, and copies over 50 MB, are
     encoded as AAC. Songs are cut at 10 minutes; a video over 50 MB is not offered either.
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
@@ -105,7 +106,8 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `API_KEY` | optional: turns on the HTTP API (see above) |
    | `SERVICE_URL` | optional: this service's public URL, for links the API makes |
    | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
-   | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder |
+   | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
+   | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
    To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on

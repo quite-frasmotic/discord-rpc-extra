@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,4 +337,42 @@ func TestVideosStartEarly(t *testing.T) {
 		t.Errorf("making a link did not start its video: %d", code)
 	}
 	<-srv.videos.job("playing1").done
+}
+
+// Videos are kept while they fit, the most recently used first; earlier kinds and leftovers go.
+func TestCleanVideos(t *testing.T) {
+	srv, _ := setup(t, &fakeNavidrome{})
+	srv.cfg.VideoCache = 2500
+	dir := t.TempDir()
+	v := newVideoMaker(srv, dir)
+	now := time.Now()
+	put := func(name string, size int, age time.Duration) {
+		path := filepath.Join(dir, name)
+		if strings.HasSuffix(name, "/") {
+			os.Mkdir(path, 0o700)
+		} else {
+			os.WriteFile(path, make([]byte, size), 0o600)
+		}
+		os.Chtimes(path, now.Add(-age), now.Add(-age))
+	}
+	put("new"+videoSuffix, 1000, time.Minute)
+	put("used"+videoSuffix, 1000, 72*time.Hour)   // the oldest, but used now
+	put("unused"+videoSuffix, 1000, 48*time.Hour) // would go over the space
+	put("old.mp4", 10, 0)                         // earlier kinds of video
+	put("older.cosmos.mp4", 10, 0)
+	put("making-123/", 0, time.Minute)
+	put("leftover-456/", 0, time.Hour)
+	// Using a video keeps it.
+	if file, err := v.make("used"); err != nil || filepath.Base(file) != "used"+videoSuffix {
+		t.Fatalf("used: %s %v", file, err)
+	}
+	v.cleanVideos()
+	var left []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if want := []string{"making-123", "new" + videoSuffix, "used" + videoSuffix}; !slices.Equal(left, want) {
+		t.Errorf("left %v, want %v", left, want)
+	}
 }

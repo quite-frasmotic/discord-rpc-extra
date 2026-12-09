@@ -105,9 +105,26 @@ type motion struct {
 	spin, churn, sweep, orbit, clock float64
 }
 
+// pose is one moment of a sky: its bands' levels and how far its motion has got.
+type pose struct {
+	l                                [8]float64
+	spin, churn, sweep, orbit, clock float64
+}
+
+// sky draws the moment, as the page's cosmos does.
+func (p pose) sky(s sky) [cosmosRows][cosmosCols]byte {
+	return cosmos(s, p.l, p.spin, p.churn, p.sweep, p.orbit, p.clock)
+}
+
 // step moves the sky on by dt seconds with the analyser's bins, and draws it, as the page's
 // draw and cosmos do while music plays.
 func (m *motion) step(s sky, bins []uint8, dt float64) [cosmosRows][cosmosCols]byte {
+	return m.advance(s, bins, dt).sky(s)
+}
+
+// advance moves the sky on by dt seconds with the analyser's bins: step without the drawing, which
+// each moment can do on its own.
+func (m *motion) advance(s sky, bins []uint8, dt float64) pose {
 	var l [8]float64
 	for b, level := range bands(bins, 8) {
 		beat := math.Max(0, level-m.calm[b]) * 2.5
@@ -120,7 +137,7 @@ func (m *motion) step(s sky, bins []uint8, dt float64) [cosmosRows][cosmosCols]b
 	m.churn += dt * (0.2 + 1.6*mid)
 	m.sweep += dt * s.pulsar.speed * (0.6 + 0.8*high)
 	m.orbit += dt * (0.25 + 0.35*high)
-	return cosmos(s, l, m.spin, m.churn, m.sweep, m.orbit, m.clock)
+	return pose{l, m.spin, m.churn, m.sweep, m.orbit, m.clock}
 }
 
 // The big bang, as the page has it: when the music starts, a flash with rays bursts from the middle
@@ -252,17 +269,22 @@ func (b bigBang) universe(grid [cosmosRows][cosmosCols]byte, birth float64) [cos
 
 // frameWriter turns skies into raw yuv420p frames of videoSize, for ffmpeg. Every colour lies on
 // the palette's line between the background and the text, so a table gives each step's Y, U and V.
+// Each goroutine drawing frames needs its own.
 type frameWriter struct {
 	img     *image.Paletted // the picture, padded to the video's size with background
 	w, h    int
-	frame   []byte
 	y, u, v [256]byte
+}
+
+// frameBytes is the size of a frame.
+func frameBytes() int {
+	w, h := videoSize()
+	return w * h * 3 / 2
 }
 
 func newFrameWriter() *frameWriter {
 	w, h := videoSize()
 	f := &frameWriter{img: image.NewPaletted(image.Rect(0, 0, w, h), previewPalette), w: w, h: h}
-	f.frame = make([]byte, w*h*3/2)
 	for i, c := range previewPalette {
 		r, g, b, _ := c.RGBA()
 		R, G, B := float64(r>>8), float64(g>>8), float64(b>>8)
@@ -274,12 +296,12 @@ func newFrameWriter() *frameWriter {
 	return f
 }
 
-// draw makes the frame of a sky.
-func (f *frameWriter) draw(grid [cosmosRows][cosmosCols]byte) []byte {
+// draw makes the frame of a sky in frame, which is frameBytes long.
+func (f *frameWriter) draw(frame []byte, grid [cosmosRows][cosmosCols]byte) {
 	pix := f.img.Pix // f.w wide, as Stride
 	clear(pix)
-	drawSky(f.img, grid)
-	ys, us, vs := f.frame[:f.w*f.h], f.frame[f.w*f.h:f.w*f.h*5/4], f.frame[f.w*f.h*5/4:]
+	drawSky(f.img, videoFont, grid)
+	ys, us, vs := frame[:f.w*f.h], frame[f.w*f.h:f.w*f.h*5/4], frame[f.w*f.h*5/4:]
 	for i, step := range pix {
 		ys[i] = f.y[step]
 	}
@@ -291,5 +313,4 @@ func (f *frameWriter) draw(grid [cosmosRows][cosmosCols]byte) []byte {
 			u[x], v[x] = f.u[step], f.v[step]
 		}
 	}
-	return f.frame
 }

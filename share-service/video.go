@@ -3,7 +3,8 @@ package main
 // Video previews (EMBED_MODE=video, as fxdrome's "video" mode): Discord plays video in link previews
 // but not audio, so a song page's preview is an MP4 of the song's cosmos moving to its music, as the
 // page's visualiser does (motion.go), with the song's audio. ffmpeg decodes the song and encodes
-// the frames, and the video is kept for as long as links work.
+// the frames. Each song's video is kept for any later link to it, the least recently used going
+// once the videos take more than their space (VIDEO_CACHE_MB).
 //
 //	/id/<track>/video.mp4?exp=&sig=   the video (waits for it to be made)
 
@@ -21,9 +22,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,12 +40,19 @@ const (
 	videoRetry      = 30 * time.Second // a failed video is not tried again before this
 )
 
+// videoSuffix ends the name of each song's video. It changes when videos look different, so the
+// earlier ones are made again: ".mp4" had the still picture, ".cosmos.mp4" moved at 930x550.
+const videoSuffix = ".cosmos2.mp4"
+
+// defaultVideoCache is how much space videos may take, unless VIDEO_CACHE_MB says otherwise.
+const defaultVideoCache = 2 << 30
+
 // videoWait is how long a bot's page request waits for a video being made.
 var videoWait = 4 * time.Second
 
-// videoSize is the video's size: the picture's, made even for H.264.
+// videoSize is the video's size: the sky in the video's font, made even for H.264.
 func videoSize() (int, int) {
-	w, h := previewSize(false)
+	w, h := videoFont.size()
 	return w + w%2, h + h%2
 }
 
@@ -50,7 +61,10 @@ func videoSize() (int, int) {
 type videoMaker struct {
 	s     *Server
 	dir   string
+	space int64 // bytes the videos may take
 	slots chan struct{}
+
+	cleaning sync.Mutex
 
 	mu   sync.Mutex
 	jobs map[string]*videoJob
@@ -63,7 +77,11 @@ type videoJob struct {
 }
 
 func newVideoMaker(s *Server, dir string) *videoMaker {
-	return &videoMaker{s: s, dir: dir, slots: make(chan struct{}, videoJobs), jobs: map[string]*videoJob{}}
+	space := s.cfg.VideoCache
+	if space <= 0 {
+		space = defaultVideoCache
+	}
+	return &videoMaker{s: s, dir: dir, space: space, slots: make(chan struct{}, videoJobs), jobs: map[string]*videoJob{}}
 }
 
 // job starts making the video of a song, or joins the job making it.
@@ -109,8 +127,10 @@ func (v *videoMaker) ready(id string, wait time.Duration) bool {
 }
 
 func (v *videoMaker) make(id string) (string, error) {
-	file := filepath.Join(v.dir, id+".cosmos.mp4") // not the earlier still pictures' id.mp4
+	file := filepath.Join(v.dir, id+videoSuffix)
 	if _, err := os.Stat(file); err == nil {
+		now := time.Now()
+		os.Chtimes(file, now, now) // used: the cleaner keeps the most recently used
 		return file, nil
 	}
 	v.slots <- struct{}{}
@@ -159,6 +179,7 @@ func (v *videoMaker) make(id string) (string, error) {
 	if err := os.Rename(out, file); err != nil {
 		return "", err
 	}
+	v.cleanVideos()
 	log.Printf("[%s] video made in %d ms (%d frames in %d ms), %d KB, audio %s", id, time.Since(started).Milliseconds(),
 		frames, rendered.Milliseconds(), size/1000, audio)
 	return file, nil
@@ -193,7 +214,7 @@ func renderCosmos(ctx context.Context, id, song, out string, length int) (int, e
 	w, h := videoSize()
 	encode := ffmpeg(ctx, "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", fmt.Sprintf("%dx%d", w, h),
 		"-framerate", fmt.Sprint(videoFPS), "-i", "pipe:0",
-		"-c:v", "libx264", "-preset", "veryfast", "-tune", "animation", "-crf", "26", "-pix_fmt", "yuv420p",
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
 		"-f", "mp4", out)
 	frames, err := encode.StdinPipe()
 	if err != nil {
@@ -209,23 +230,17 @@ func renderCosmos(ctx context.Context, id, song, out string, length int) (int, e
 
 	// The video plays the page from the moment the song starts: the speck, then the big bang while
 	// the song begins, and each frame shows the sky from the sound up to its time. When the music
-	// ends, the sky stops, the wave runs back in, and the speck stays a moment.
-	s, b, a, m, f := newSky(id), newBang(id), newAnalyser(), &motion{}, newFrameWriter()
+	// ends, the sky stops, the wave runs back in, and the speck stays a moment. Hearing and moving
+	// go frame by frame here; the frames are drawn alongside (framePipe).
+	s, a, m := newSky(id), newAnalyser(), &motion{}
+	pipe := newFramePipe(frames, s, newBang(id), frameWorkers())
 	const dt = 1.0 / videoFPS
 	var heard [fftSize]float32 // the latest samples, oldest first
 	hop := analyserRate / videoFPS
 	chunk := make([]byte, 4*hop)
 	in := bufio.NewReaderSize(pcm, 1<<16)
-	count, birth := 0, 0.0
-	var writeErr error
-	write := func(grid [cosmosRows][cosmosCols]byte) bool {
-		if _, writeErr = frames.Write(f.draw(b.universe(grid, birth))); writeErr != nil {
-			return false
-		}
-		count++
-		return true
-	}
-	ok := write(m.step(s, a.bins[:], 0))
+	birth := 0.0
+	ok := pipe.add(m.advance(s, a.bins[:], 0), birth)
 	for ok {
 		n, _ := io.ReadFull(in, chunk)
 		if n < 4 {
@@ -240,15 +255,16 @@ func renderCosmos(ctx context.Context, id, song, out string, length int) (int, e
 		}
 		a.hear(&heard)
 		birth = grow(birth, true, dt)
-		ok = write(m.step(s, a.bins[:], dt))
+		ok = pipe.add(m.advance(s, a.bins[:], dt), birth)
 	}
 	silence := make([]uint8, fftSize/2) // the page's levels while nothing plays
 	for speck := 0; ok && speck < videoFPS/2; {
 		if birth = grow(birth, false, dt); birth == 0 {
 			speck++
 		}
-		ok = write(m.step(s, silence, 0))
+		ok = pipe.add(m.advance(s, silence, 0), birth)
 	}
+	count, writeErr := pipe.close()
 	frames.Close()
 	if writeErr != nil {
 		cancel() // the encoder failed: stop decoding
@@ -264,6 +280,91 @@ func renderCosmos(ctx context.Context, id, song, out string, length int) (int, e
 		return 0, fmt.Errorf("decoding: %w", decodeErr)
 	}
 	return count, nil
+}
+
+// frameWorkers is how many goroutines draw a video's frames: half the CPUs, as x264 wants the
+// rest, and at most 4.
+func frameWorkers() int {
+	return max(1, min(4, runtime.NumCPU()/2))
+}
+
+// framePipe draws frames on several goroutines and writes them in order.
+type framePipe struct {
+	jobs, order chan *frameJob
+	free        chan []byte // frames written, to draw again
+	workers     sync.WaitGroup
+	written     chan struct{} // closed once the writer is done
+	failed      atomic.Bool
+	count       int   // frames written, for after written
+	err         error // why writing failed, for after written
+}
+
+type frameJob struct {
+	pose  pose
+	birth float64
+	frame chan []byte // the frame, once drawn
+}
+
+func newFramePipe(w io.Writer, s sky, b bigBang, workers int) *framePipe {
+	p := &framePipe{
+		jobs: make(chan *frameJob, 2*workers), order: make(chan *frameJob, 4*workers),
+		free: make(chan []byte, 8*workers), written: make(chan struct{}),
+	}
+	for range workers {
+		p.workers.Add(1)
+		go func() {
+			defer p.workers.Done()
+			f := newFrameWriter()
+			for j := range p.jobs {
+				var frame []byte
+				select {
+				case frame = <-p.free:
+				default:
+					frame = make([]byte, frameBytes())
+				}
+				f.draw(frame, b.universe(j.pose.sky(s), j.birth))
+				j.frame <- frame
+			}
+		}()
+	}
+	go func() {
+		defer close(p.written)
+		for j := range p.order {
+			frame := <-j.frame
+			if p.err == nil {
+				if _, p.err = w.Write(frame); p.err != nil {
+					p.failed.Store(true)
+				} else {
+					p.count++
+				}
+			}
+			select {
+			case p.free <- frame:
+			default:
+			}
+		}
+	}()
+	return p
+}
+
+// add queues the next frame, and reports false once writing has failed.
+func (p *framePipe) add(moment pose, birth float64) bool {
+	if p.failed.Load() {
+		return false
+	}
+	j := &frameJob{moment, birth, make(chan []byte, 1)}
+	p.order <- j
+	p.jobs <- j
+	return true
+}
+
+// close waits for the frames queued, and returns how many were written and why writing failed.
+func (p *framePipe) close() (int, error) {
+	close(p.jobs)
+	close(p.order)
+	<-p.written
+	p.workers.Wait()
+	return p.count, p.err
 }
 
 // muxVideo puts the cosmos video and the song's audio, copied or encoded as AAC, together at out,
@@ -357,16 +458,36 @@ func (s *Server) serveVideo(w http.ResponseWriter, r *http.Request, id string) {
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
 
-// cleanVideos deletes videos older than links last, and leftovers of videos being made.
+// cleanVideos deletes the least recently used videos while they take more than their space,
+// videos that look as they used to, and leftovers of videos being made.
 func (v *videoMaker) cleanVideos() {
+	v.cleaning.Lock()
+	defer v.cleaning.Unlock()
 	entries, err := os.ReadDir(v.dir)
 	if err != nil {
 		log.Printf("[video] %v", err)
 		return
 	}
+	var videos []os.FileInfo
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > linkTTL+videoTimeout {
-			os.RemoveAll(filepath.Join(v.dir, e.Name()))
+		info, err := e.Info()
+		switch {
+		case err != nil:
+		case e.IsDir(): // being made, or left over
+			if time.Since(info.ModTime()) > videoTimeout {
+				os.RemoveAll(filepath.Join(v.dir, e.Name()))
+			}
+		case strings.HasSuffix(e.Name(), videoSuffix):
+			videos = append(videos, info)
+		case strings.HasSuffix(e.Name(), ".mp4"):
+			os.Remove(filepath.Join(v.dir, e.Name()))
+		}
+	}
+	slices.SortFunc(videos, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
+	var used int64
+	for _, info := range videos {
+		if used += info.Size(); used > v.space {
+			os.Remove(filepath.Join(v.dir, info.Name()))
 		}
 	}
 }

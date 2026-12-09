@@ -14,6 +14,7 @@
 //	EMBED_MODE            how song page link previews offer the song: video (default; needs ffmpeg),
 //	                      audio-video or audio, as in fxdrome
 //	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
+//	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,6 +58,14 @@ func main() {
 	if videoDir == "" {
 		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
 	}
+	var videoCache int64
+	if mb := get("VIDEO_CACHE_MB"); mb != "" {
+		n, err := strconv.ParseInt(mb, 10, 64)
+		if err != nil || n <= 0 {
+			log.Fatalf("VIDEO_CACHE_MB must be a number of megabytes, not %q", mb)
+		}
+		videoCache = n << 20
+	}
 	if mode == "video" {
 		if _, err := exec.LookPath("ffmpeg"); err != nil {
 			log.Fatal("EMBED_MODE=video needs ffmpeg")
@@ -68,7 +78,7 @@ func main() {
 	srv := newServer(
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
-			EmbedMode: mode, VideoDir: videoDir,
+			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

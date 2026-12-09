@@ -200,14 +200,13 @@ func servePreview(w http.ResponseWriter, id string, caption bool) {
 	w.Write(buf.Bytes())
 }
 
-// The picture. Each point of the sky is a glyph of the visualiser's font at 30px (fonts/
-// preview-glyphs.py draws them), in a cell 0.6em wide and 1.1em high as on the page.
+// The picture. Each point of the sky is a glyph of the visualiser's font (fonts/preview-glyphs.py
+// draws them), in a cell 0.6em wide and 1.1em high as on the page: at 30px for pictures, and 20px
+// for videos, which apps show smaller and which take less work at that size.
 const (
 	cosmosCols, cosmosRows = 45, 13
 	cosmosPoints           = " .:+*oO@"
-	cellW, cellH           = 18, 33
 	glyphPad               = 4  // room around each glyph in the glyph images
-	previewMargin          = 60 // around the sky
 	captionGap             = 24 // between the sky and the caption
 	captionOpacity         = 140
 	skyGlyphs              = ".:+*oO@-|\\/" // in the glyph image: the points, then the big bang's rays
@@ -218,13 +217,25 @@ var (
 	previewText       = color.RGBA{0xe6, 0xed, 0xf3, 0xff}
 )
 
-//go:embed fonts/preview-points.png fonts/preview-caption.png
+//go:embed fonts/preview-points.png fonts/video-points.png fonts/preview-caption.png
 var glyphFiles embed.FS
 
+// skyFont is a size of the sky's glyphs: their image, their cells and the margin around the sky.
+type skyFont struct {
+	glyphs               *image.Gray
+	cellW, cellH, margin int
+}
+
 var (
-	pointGlyphs   = loadGlyphs("fonts/preview-points.png")
+	pictureFont   = skyFont{loadGlyphs("fonts/preview-points.png"), 18, 33, 60}
+	videoFont     = skyFont{loadGlyphs("fonts/video-points.png"), 12, 22, 40}
 	captionGlyphs = loadGlyphs("fonts/preview-caption.png")
 )
+
+// size is the size of the sky in this font, with its margin.
+func (f skyFont) size() (int, int) {
+	return cosmosCols*f.cellW + 2*f.margin, cosmosRows*f.cellH + 2*f.margin
+}
 
 // loadGlyphs reads a glyph image: each pixel says how much of it the glyphs cover.
 func loadGlyphs(name string) *image.Gray {
@@ -243,7 +254,7 @@ func loadGlyphs(name string) *image.Gray {
 
 // previewSize is the size of a cosmos picture in pixels, with or without the caption.
 func previewSize(caption bool) (int, int) {
-	w, h := cosmosCols*cellW+2*previewMargin, cosmosRows*cellH+2*previewMargin
+	w, h := pictureFont.size()
 	if caption {
 		h += captionGap + captionGlyphs.Rect.Dy() - 2*glyphPad
 	}
@@ -279,22 +290,22 @@ func previewSky(s sky) [cosmosRows][cosmosCols]byte {
 func drawPreview(id string, caption bool) *image.Paletted {
 	w, h := previewSize(caption)
 	img := image.NewPaletted(image.Rect(0, 0, w, h), previewPalette)
-	drawSky(img, previewSky(newSky(id)))
+	drawSky(img, pictureFont, previewSky(newSky(id)))
 	if caption {
-		top := previewMargin + cosmosRows*cellH + captionGap - glyphPad
+		top := pictureFont.margin + cosmosRows*pictureFont.cellH + captionGap - glyphPad
 		ink(img, captionGlyphs, captionGlyphs.Rect, (w-captionGlyphs.Rect.Dx())/2, top, captionOpacity)
 	}
 	return img
 }
 
-// drawSky inks the characters of a sky onto img, which is blank.
-func drawSky(img *image.Paletted, grid [cosmosRows][cosmosCols]byte) {
-	tileW, tileH := cellW+2*glyphPad, cellH+2*glyphPad
+// drawSky inks the characters of a sky onto img, which is blank, in font f.
+func drawSky(img *image.Paletted, f skyFont, grid [cosmosRows][cosmosCols]byte) {
+	tileW, tileH := f.cellW+2*glyphPad, f.cellH+2*glyphPad
 	for y, row := range grid {
 		for x, point := range row {
 			if k := strings.IndexByte(skyGlyphs, point); k >= 0 {
 				tile := image.Rect(k*tileW, 0, (k+1)*tileW, tileH)
-				ink(img, pointGlyphs, tile, previewMargin+x*cellW-glyphPad, previewMargin+y*cellH-glyphPad, 255)
+				ink(img, f.glyphs, tile, f.margin+x*f.cellW-glyphPad, f.margin+y*f.cellH-glyphPad, 255)
 			}
 		}
 	}
