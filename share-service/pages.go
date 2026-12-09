@@ -529,14 +529,15 @@ function crest(x, y, front, s) {
 }
 
 // Pictures: showPicture sweeps an emoji's shape onto the visualiser with a wave like the big bang's,
-// covering it, and as soon as all of it is there a second wave sweeps the visualiser back.
+// covering it, and a moment after all of it is there a second wave sweeps the visualiser back.
 const UNVEIL = 0.7; // seconds for a wave to sweep out past the corners
+const SHOWN = 0.1;  // seconds the whole picture stays before the second wave
 const shapes = {};
-let picture = null; // { grid, shown, start }: shown is when the first wave has uncovered all of it
+let picture = null; // { grid, shown, start }: shown is when the second wave starts
 
 function showPicture(emoji) {
   shapes[emoji] = shapes[emoji] || shapeOf(emoji);
-  picture = { grid: shapes[emoji], shown: uncovered(shapes[emoji]), start: performance.now() };
+  picture = { grid: shapes[emoji], shown: uncovered(shapes[emoji]) + SHOWN, start: performance.now() };
   draw();
 }
 
