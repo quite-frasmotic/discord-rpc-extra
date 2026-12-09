@@ -37,7 +37,7 @@ func pageCosmos(t *testing.T, poses []cosmosPose) []string {
 	data, _ := json.Marshal(poses)
 	cmd := exec.Command(node)
 	cmd.Stdin = strings.NewReader(`"use strict";
-const COLS = 45, ROWS = 13;
+const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1;
 let clock = 0, live = false, levels = [];
 const bands = () => levels, punch = level => level;
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));

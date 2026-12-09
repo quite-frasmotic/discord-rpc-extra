@@ -8,7 +8,7 @@ import (
 )
 
 // The song page (song.go) and the listen along page (listen.go) share their look, the visualiser,
-// the progress line with oooo mode and volume, and the footer. Song details come from tags, so the
+// the progress line with oooo mode (vibe.go) and volume, and the footer. Song details come from tags, so the
 // scripts only ever insert them as text.
 
 // openIn ends both pages' row of buttons: "open in...", which slides open to the right to links to
@@ -37,8 +37,8 @@ func buildPage(title, state, style, body, script string) string {
 <title>` + title + `</title>
 <link id="icon" rel="icon" href="data:,">
 <style>
-` + pageStyle + style + `</style></head><body>
-<div id="glow" aria-hidden="true"><span></span><span></span><span></span></div>
+` + pageStyle + vibeStyle + style + `</style></head><body>
+<canvas id="field" aria-hidden="true"></canvas>
 <h1 id="title">` + title + `</h1>
 <p id="artist"></p>
 <p id="state" class="state">` + state + `</p>
@@ -56,7 +56,7 @@ func buildPage(title, state, style, body, script string) string {
 <script>
 "use strict";
 const BAR = ` + strconv.Itoa(progressWidth) + `; // characters in the progress line
-` + pageScript + script + `</script>
+` + pageScript + vibeScript + script + `</script>
 </body></html>
 `
 }
@@ -85,16 +85,15 @@ h1, #artist, .state { text-align: center; }
 .state, button, .button { text-transform: lowercase; }
 .visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 0; }
 #vis { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
+/* Twice the cells each way, at the same size. They are a line short, so half a line goes on each side. */
+#vis.fine { font-size: min(8.75px, 1.3vw); margin: .55em 0; }
+#vis.snap { transition: none; }
 /* The progress line sits midway between the visualiser and the buttons. */
 .timeline { margin: 1.25rem 0; font-size: min(14px, calc((100vw - 2rem) / 35)); line-height: 1.1; white-space: pre; text-align: center; }
 .inline { border: none; padding: 0; white-space: pre; }
 #quieter, #louder, #join, #toggle, #play, #vibe .switch { color: var(--accent); }
 /* Wide enough for "pause", so switching between play and pause does not move the buttons. */
 #toggle, #play { box-sizing: content-box; width: 5ch; }
-#vibe .oooo { font-style: italic; }
-/* Turning oooo mode on lights the letters up one after another (each has its own delay). */
-#vibe.wave span span { animation: light .6s ease-in-out; }
-@keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(var(--accent-rgb), .7); } }
 .arrow { border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
 /* The buttons may use the whole width of the window too, so "open in..." has room to open. */
@@ -110,13 +109,6 @@ footer { margin-top: 4rem; text-align: center; }
 footer p { margin: .2rem 0; }
 .love { font-style: italic; font-size: .9rem; opacity: .55; }
 .expires { font-size: .75rem; opacity: .35; }
-h1, #artist, .state, .timeline, .actions, details, footer, .arrow { transition: opacity 1.5s; }
-body.vibe { background-color: #000; }
-body.vibe :is(h1, #artist, .state, .timeline, .actions, details, footer, .arrow) { opacity: .4; }
-body.vibe #vis { font-size: min(22.75px, calc((100vw - 5rem) / 27.1)); }
-#glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; }
-#glow span { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform;
-  background: radial-gradient(closest-side, rgba(var(--accent-rgb), .15), rgba(var(--accent-rgb), .05) 60%, transparent); }
 `
 
 // pageScript is the script both pages start with. Browsers only allow sound after a click unless
@@ -178,7 +170,9 @@ function describeMedia(s, art) {
 }
 
 // ASCII visualiser. Clicking it shows arrows that switch between the styles; the choice is kept.
-const COLS = 45, ROWS = 13; // odd, so the tunnel has a middle
+// In oooo mode its cells are smaller, cell times the usual size, and there are more of them.
+const BASE_COLS = 45, BASE_ROWS = 13; // odd, so the tunnel has a middle
+let COLS = BASE_COLS, ROWS = BASE_ROWS, cell = 1;
 const vis = $("vis");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let context = null, analyser = null, bins = null;
@@ -258,7 +252,7 @@ function tunnel(dt) {
     const level = levels[lo] + (levels[hi] - levels[lo]) * (at - lo);
     const size = 0.95 * Math.pow(0.7, depth) * (0.8 + 0.4 * level);
     // The far end drifts from side to side, so the tunnel bends.
-    const cx = (COLS - 1) / 2 + 5 * Math.sin(clock * 0.4) * Math.max(0, 1 - size), cy = (ROWS - 1) / 2;
+    const cx = (COLS - 1) / 2 + 5 / cell * Math.sin(clock * 0.4) * Math.max(0, 1 - size), cy = (ROWS - 1) / 2;
     const x0 = Math.round(cx - size * (COLS - 1) / 2), x1 = Math.round(cx + size * (COLS - 1) / 2);
     const y0 = Math.round(cy - size * (ROWS - 1) / 2), y1 = Math.round(cy + size * (ROWS - 1) / 2);
     const weight = Math.min(4, Math.floor((1 - depth / FRAMES) * (0.4 + 0.6 * level) * 5));
@@ -311,7 +305,7 @@ function newSky(key) {
     },
   };
   sky.stars = Array.from({ length: 28 + Math.floor(random() * 16) }, (_, i) => ({
-    x: Math.floor(random() * COLS), y: Math.floor(random() * ROWS), size: between(0.3, 1), band: 5 + i % 3, phase: random() * 7,
+    x: Math.floor(random() * BASE_COLS), y: Math.floor(random() * BASE_ROWS), size: between(0.3, 1), band: 5 + i % 3, phase: random() * 7,
   }));
 }
 newSky("");
@@ -342,8 +336,8 @@ function cosmos(dt) {
   const grid = blank();
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      // In em, so round shapes stay round in tall character cells.
-      const X = (x - (COLS - 1) / 2) * 0.6, Y = (y - (ROWS - 1) / 2) * 1.1;
+      // In em of the usual cells, so round shapes stay round in tall character cells.
+      const X = (x - (COLS - 1) / 2) * 0.6 * cell, Y = (y - (ROWS - 1) / 2) * 1.1 * cell;
       // Galaxy: a bright core and spiral arms, tilted and seen at an angle.
       const gx = X - G.x, gy = Y - G.y;
       const u = gx * G.cos + gy * G.sin, v = (gy * G.cos - gx * G.sin) / G.flat;
@@ -379,9 +373,10 @@ function cosmos(dt) {
     }
   }
   for (const star of sky.stars) {
-    if (grid[star.y][star.x] !== " ") continue;
+    const x = (COLS - 1) / 2 + (star.x - (BASE_COLS - 1) / 2) / cell, y = (ROWS - 1) / 2 + (star.y - (BASE_ROWS - 1) / 2) / cell;
+    if (grid[y][x] !== " ") continue;
     const glow = star.size * (0.25 + 1.4 * l[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
-    grid[star.y][star.x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
+    grid[y][x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
   }
   return grid;
 }
@@ -496,7 +491,7 @@ function universe(grid) {
   const s = flashing ? 0 : (birth - FLASH) / SWEEP, front = waveFront(s);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const X = (x - cx) * 0.6, Y = (y - cy) * 1.1, d = Math.hypot(X, Y);
+      const X = (x - cx) * 0.6 * cell, Y = (y - cy) * 1.1 * cell, d = Math.hypot(X, Y);
       if (flashing) {
         const core = 1.6 * Math.exp(-Math.pow(d / (0.35 + 2.4 * size), 2)) * (0.6 + 0.4 * size);
         let ray = 0;
@@ -518,8 +513,8 @@ function universe(grid) {
 
 // How far the big bang's wave has got, s of the way out (0 to 1), in em from the middle. It ends
 // past the corners.
-const waveFront = s => (Math.hypot((COLS - 1) / 2 * 0.6, (ROWS - 1) / 2 * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
-const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6, (y - (ROWS - 1) / 2) * 1.1);
+const waveFront = s => (Math.hypot((BASE_COLS - 1) / 2 * 0.6, (BASE_ROWS - 1) / 2 * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
+const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6 * cell, (y - (ROWS - 1) / 2) * 1.1 * cell);
 
 // The wave at cell (x, y), when its front is that far out: a band of stars and dust, fading as it
 // spreads out, or "" off the band.
@@ -536,8 +531,9 @@ const shapes = {};
 let picture = null; // { grid, shown, start }: shown is when the second wave starts
 
 function showPicture(emoji) {
-  shapes[emoji] = shapes[emoji] || shapeOf(emoji);
-  picture = { grid: shapes[emoji], shown: uncovered(shapes[emoji]) + SHOWN, start: performance.now() };
+  const key = emoji + COLS;
+  shapes[key] = shapes[key] || shapeOf(emoji);
+  picture = { grid: shapes[key], shown: uncovered(shapes[key]) + SHOWN, start: performance.now() };
   draw();
 }
 
@@ -586,6 +582,56 @@ function unveil(grid) {
   return grid.map((row, y) => row.map((ch, x) => crest(x, y, front, s) || ((fromMiddle(x, y) < front) === coming ? picture.grid[y][x] : ch)));
 }
 
+// Climaxes: in oooo mode, when the music swells well above how it has been going, a wave of light
+// runs out from the middle of the visualiser and on over the star field (vibe.go).
+const RUSH = 2.2, SURGE = 3.5; // seconds for the wave to reach the farthest corner, and to fade
+let surgeAt = -Infinity;       // when the last wave began, in seconds of performance.now()
+let surgeReach = 0;            // how far it goes, in em from the middle of the visualiser
+const ear = { heard: 0, now: 0, usual: 0, sky: null }; // seconds of the song heard, levels lately and over a while
+const vibing = () => document.body.classList.contains("vibe");
+const sinceSurge = () => performance.now() / 1000 - surgeAt;
+
+function hearClimax(elapsed) {
+  if (!live || still || !vibing() || ear.sky !== sky) {
+    ear.heard = 0;
+    ear.sky = sky;
+    return;
+  }
+  const level = bands(16).reduce((sum, l) => sum + punch(l), 0) / 16;
+  if (!ear.heard) ear.now = ear.usual = level;
+  ear.heard += elapsed;
+  ear.now += (level - ear.now) * (1 - Math.exp(-elapsed / 0.5));
+  ear.usual += (level - ear.usual) * (1 - Math.exp(-elapsed / Math.min(20, ear.heard))); // the song so far, at first
+  // Tried on a few songs, this finds two to four climaxes in each.
+  if (ear.heard > 15 && ear.now > 0.6 && ear.now - ear.usual > 0.1 && sinceSurge() > 30) startSurge();
+}
+
+function startSurge() {
+  surgeAt = performance.now() / 1000;
+  const em = vis.getBoundingClientRect().height / ROWS / 1.1;
+  surgeReach = Math.hypot(innerWidth, innerHeight) / em;
+}
+
+// How brightly the wave lights a point d em from the middle, t seconds in: most at its front, then
+// less and less behind it.
+function surgeGlow(d, t) {
+  const front = surgeReach * (1 - Math.pow(1 - Math.min(1, t / RUSH), 2)), behind = front - d;
+  return Math.max(0, 1 - t / SURGE) * (behind < 0 ? Math.exp(-Math.pow(behind / 1.2, 2)) : Math.exp(-behind / 8));
+}
+
+// surge brightens the visualiser's points where the wave is, and leaves dust along its front.
+function surge(grid) {
+  const t = sinceSurge();
+  if (t >= SURGE) return grid;
+  return grid.map((row, y) => row.map((ch, x) => {
+    const at = POINTS.indexOf(ch);
+    if (at < 0) return ch;
+    const glow = surgeGlow(fromMiddle(x, y) / cell, t);
+    const lift = at > 0 ? 2.5 * glow : glow > 0.6 ? 1.8 * glow * grain(x + 3.7, y - 7.1) : 0;
+    return POINTS[Math.min(POINTS.length - 1, at + Math.round(lift))];
+  }));
+}
+
 function draw() {
   const now = performance.now();
   // Clamped, because background tabs run timers rarely and the scene should not leap ahead.
@@ -597,17 +643,21 @@ function draw() {
   const dt = live && !still ? elapsed : 0;
   clock += dt;
   grow(elapsed);
-  vis.textContent = render(unveil(universe(STYLES[NAMES[style]](dt))));
+  hearClimax(elapsed);
+  vis.textContent = render(surge(unveil(universe(STYLES[NAMES[style]](dt)))));
   $("progress").textContent = progress();
   // The waves are quick, so they get every frame the screen can show.
-  if (((birth > 0 && birth < BORN) || (picture && !still)) && !frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
+  const waving = (birth > 0 && birth < BORN) || (picture && !still) || sinceSurge() < SURGE;
+  if (waving && !frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
 }
 
 function labelVisualiser() {
   vis.setAttribute("aria-label", "Visualiser: " + NAMES[style] + ". Press to change the style");
 }
 
+// Oooo mode keeps the style as it is.
 function switchStyle(step) {
+  if (vibing()) return;
   style = (style + step + NAMES.length) % NAMES.length;
   try { localStorage.setItem("visualiser", NAMES[style]); } catch (e) {}
   labelVisualiser();
@@ -615,6 +665,7 @@ function switchStyle(step) {
 }
 
 function toggleArrows() {
+  if (vibing()) return;
   vis.setAttribute("aria-expanded", $("visualiser").classList.toggle("open"));
 }
 
@@ -657,92 +708,6 @@ function changeVolume(step) {
 $("quieter").addEventListener("click", () => changeVolume(-0.1));
 $("louder").addEventListener("click", () => changeVolume(0.1));
 applyVolume();
-
-// oooo mode ("vibe" in the code): a black page, dimmed text and buttons, a bigger visualiser, and
-// a soft glow of the accent colour drifting at the pace of a lava lamp. The glow slows down and
-// fades out whenever the music stops (nothing playing, paused or buffering) and when the mode is
-// turned off.
-const blobs = [...document.querySelectorAll("#glow span")].map((element, i) => {
-  const size = [70, 60, 55][i]; // vmax
-  element.style.width = element.style.height = size + "vmax";
-  return {
-    element, size,
-    home: [[0.3, 0.35], [0.7, 0.6], [0.5, 0.8]][i],       // fraction of the window
-    periods: [[41, 53, 37], [47, 31, 43], [59, 43, 29]][i], // seconds per sway across, up and down, and per swell
-  };
-});
-let glowTime = 0, glowSpeed = 0, glowLevel = 0, glowLast = 0, glowRunning = false;
-
-function glowFrame(now) {
-  const dt = Math.min(0.1, (now - glowLast) / 1000);
-  glowLast = now;
-  const on = document.body.classList.contains("vibe") && !audio.paused && audio.readyState >= 3;
-  // Ease towards moving and shown, or towards still and gone, over a few seconds.
-  const ease = 1 - Math.exp(-dt / 1.5);
-  glowSpeed += ((on ? 1 : 0) - glowSpeed) * ease;
-  glowLevel += ((on ? 1 : 0) - glowLevel) * ease;
-  if (!on && glowLevel < 0.003) {
-    glowRunning = false;
-    glowSpeed = glowLevel = 0;
-    $("glow").style.opacity = 0;
-    return;
-  }
-  if (!still) glowTime += dt * glowSpeed;
-  const unit = Math.max(innerWidth, innerHeight) / 100; // 1vmax in pixels
-  const swirl = glowTime * 2 * Math.PI / 120; // the whole glow turns once every two minutes
-  for (const b of blobs) {
-    const sway = period => Math.sin(2 * Math.PI * glowTime / period + b.home[0] * 9);
-    // Sway around the blob's home, then swirl around the middle of the window.
-    const x = (b.home[0] - 0.5) * innerWidth + 18 * unit * sway(b.periods[0]);
-    const y = (b.home[1] - 0.5) * innerHeight + 14 * unit * sway(b.periods[1]);
-    const left = innerWidth / 2 + x * Math.cos(swirl) - y * Math.sin(swirl) - b.size * unit / 2;
-    const top = innerHeight / 2 + x * Math.sin(swirl) + y * Math.cos(swirl) - b.size * unit / 2;
-    b.element.style.transform = "translate(" + left + "px, " + top + "px) scale(" + (1 + 0.15 * sway(b.periods[2])) + ")";
-  }
-  $("glow").style.opacity = glowLevel;
-  requestAnimationFrame(glowFrame);
-}
-
-function startGlow() {
-  if (glowRunning) return;
-  glowRunning = true;
-  glowLast = performance.now();
-  requestAnimationFrame(glowFrame);
-}
-
-// The switch reads "oooo mode on" or "oooo mode off", one element per letter so that turning it on
-// can light them up one after another. "on " keeps the progress line the same length as "off".
-function labelVibe(on) {
-  let i = 0;
-  const letters = (text, className) => {
-    const part = document.createElement("span");
-    if (className) part.className = className;
-    for (const ch of text) {
-      const letter = document.createElement("span");
-      letter.textContent = ch;
-      letter.style.animationDelay = i++ * 45 + "ms";
-      part.append(letter);
-    }
-    return part;
-  };
-  $("vibe").replaceChildren(letters("oooo", "oooo"), letters(" mode "), letters(on ? "on " : "off", "switch"));
-}
-
-function setVibe(on, wave) {
-  document.body.classList.toggle("vibe", on);
-  $("vibe").setAttribute("aria-pressed", on);
-  $("vibe").classList.toggle("wave", !!wave && !still);
-  labelVibe(on);
-  try { localStorage.setItem("vibe", on ? "on" : ""); } catch (e) {}
-  startGlow();
-}
-$("vibe").addEventListener("click", () => {
-  const on = !document.body.classList.contains("vibe");
-  setVibe(on, on);
-});
-audio.addEventListener("playing", startGlow);
-try { if (localStorage.getItem("vibe")) setVibe(true); } catch (e) {}
-
 
 // The footer counts down to when the link stops working.
 function describeExpiry() {

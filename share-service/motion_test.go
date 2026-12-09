@@ -47,7 +47,7 @@ func TestMotionMatchesPage(t *testing.T) {
 	data, _ := json.Marshal(asNumbers)
 	cmd := exec.Command(node)
 	cmd.Stdin = strings.NewReader(`"use strict";
-const COLS = 45, ROWS = 13;
+const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1;
 let clock = 0, live = true, bins = [];
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
 ` + pageScript[from:to] + pageScript[cFrom:cTo] + `
@@ -179,7 +179,7 @@ func TestBigBangMatchesPage(t *testing.T) {
 	input, _ := json.Marshal(map[string]any{"rays": rays, "seed": b.seed, "sky": rows, "moments": moments})
 	cmd := exec.Command(node)
 	cmd.Stdin = strings.NewReader(`"use strict";
-const COLS = 45, ROWS = 13, POINTS = " .:+*oO@", still = false;
+const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1, POINTS = " .:+*oO@", still = false;
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
 ` + pageScript[from:to] + `
