@@ -18,10 +18,14 @@ original file. The link works for **24 hours**; its footer counts down.
 ## Listen along
 
 `/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play, song
-page and download buttons, volume, oooo mode, a history of what you heard and an ASCII visualiser
-(cosmos, bars or tunnel: click it for arrows that switch style). On both pages the visualiser
-starts with a big bang when the music does, and collapses when it stops. The signature covers the
-user and the expiry (24 hours).
+page, download and "open in..." buttons, volume, oooo mode, a history of what you heard and an ASCII
+visualiser (cosmos, bars or tunnel: click it for arrows that switch style). On both pages the
+visualiser starts with a big bang when the music does, and collapses when it stops, and the tab icon
+is a white ASCII ring on black that slowly pulses. "Open in..." slides open to links to the song on
+YouTube and Spotify: the service finds the Spotify track through ListenBrainz (by MusicBrainz ID, or
+else artist, title and album, as the plugin does) and the YouTube video through song.link, when the
+link is clicked, and searches the site when they do not know the song. The signature covers the user
+and the expiry (24 hours).
 
 - Position and pause state come from `getNowPlaying`, so the player must report playback to
   Navidrome, and the service account must have access to the same libraries.
@@ -45,16 +49,19 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 
 - **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
-- **Song pages:** artist and title, album and length, the song's cosmos, and the song in one of
+- **Song pages:** artist and title, the length and file (e.g. `4:01 - flac/96khz/800kbps file`),
+  the song's cosmos, and the song in one of
   fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the song's cosmos moving to its music, as the page's visualiser
     does, from the big bang as the song starts to the wave running back in after it ends, with the
     song's audio. The service hears the song as the page's analyser does and draws each frame at
-    20 fps; ffmpeg decodes the song and encodes the frames. It is made when the link is first
-    previewed (about 10 seconds for four minutes on an Apple M-series Mac; allow longer on a small
-    server) and kept while links work. AAC, MP3, FLAC and Opus audio is copied as it is; other
-    formats, and copies over 50 MB, are encoded as AAC. Songs are cut at 10 minutes; a video over
-    50 MB is not offered, and the preview shows the picture alone.
+    20 fps; ffmpeg decodes the song and encodes the frames. Making it starts as soon as a link is
+    made through the API or someone opens the song page, so it is usually ready by the time the
+    link is posted (about 7 seconds for four minutes on an Apple M-series Mac; allow longer on a
+    small server), and it is kept while links work. A preview only offers a finished video: one
+    still being made after 4 seconds would time out, so the preview shows the picture alone.
+    AAC, MP3, FLAC and Opus audio is copied as it is; other formats, and copies over 50 MB, are
+    encoded as AAC. Songs are cut at 10 minutes; a video over 50 MB is not offered either.
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
     player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.

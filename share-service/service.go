@@ -40,6 +40,7 @@ type Server struct {
 	listen listenState
 	songs  songCache
 	videos *videoMaker
+	open   openLinks
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {

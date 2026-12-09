@@ -92,10 +92,14 @@ func (s *Server) songTags(r *http.Request, id, exp string) string {
 	}
 	page := s.selfURL(r) + "/id/" + id
 	query := "?exp=" + url.QueryEscape(exp) + "&sig=" + songSignature(s.cfg.Secret, id, exp)
-	song := joinNonEmpty(" — ", info.Artist, info.Title)
+	song := joinNonEmpty(" - ", info.Artist, info.Title)
 	length := ""
 	if info.Duration > 0 {
 		length = fmt.Sprintf("%d:%02d", info.Duration/60, info.Duration%60)
+	}
+	file := audioSpec(info)
+	if file != "" {
+		file += " file"
 	}
 	audio, audioType := page+"/audio"+query, info.ContentType
 	if audioType == "" {
@@ -120,10 +124,23 @@ func (s *Server) songTags(r *http.Request, id, exp string) string {
 	tags := []metaTag{
 		{"property", "og:type", kind},
 		{"property", "og:title", song},
-		{"property", "og:description", joinNonEmpty(" • ", info.Album, length)},
+		{"property", "og:description", joinNonEmpty(" - ", length, file)},
 	}
 	tags = append(tags, pictureTags(page+"/cosmos.png"+query, false, joinNonEmpty(" ", "The visualiser's cosmos for", song), card)...)
 	return headTags(append(tags, media...))
+}
+
+// audioSpec describes a song's file, as "flac/96khz/800kbps", from what Navidrome knows.
+func audioSpec(info songInfo) string {
+	rate := ""
+	if info.SamplingRate > 0 {
+		rate = strconv.FormatFloat(float64(info.SamplingRate)/1000, 'f', -1, 64) + "khz"
+	}
+	bitRate := ""
+	if info.BitRate > 0 {
+		bitRate = strconv.Itoa(info.BitRate) + "kbps"
+	}
+	return joinNonEmpty("/", strings.ToLower(info.Suffix), rate, bitRate)
 }
 
 func audioTags(src, mime string) []metaTag {
@@ -158,7 +175,7 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 	}
 	id, song := "", ""
 	if e != nil {
-		id, song = e.ID, joinNonEmpty(" — ", e.Artist, e.Title)
+		id, song = e.ID, joinNonEmpty(" - ", e.Artist, e.Title)
 	}
 	picture := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "/cosmos.png?exp=" + url.QueryEscape(exp) +
 		"&sig=" + listenSignature(s.cfg.Secret, user, exp) + "&id=" + url.QueryEscape(id)
@@ -294,16 +311,18 @@ var previewPalette = func() color.Palette {
 }()
 
 // ink lays the part from of glyphs over img with its top left corner at (x, y), at opacity (of 255).
+// Videos draw thousands of pictures, so it works on rows of pixels.
 func ink(img *image.Paletted, glyphs *image.Gray, from image.Rectangle, x, y, opacity int) {
-	for gy := from.Min.Y; gy < from.Max.Y; gy++ {
-		for gx := from.Min.X; gx < from.Max.X; gx++ {
-			px, py := x+gx-from.Min.X, y+gy-from.Min.Y
-			cover := int(glyphs.GrayAt(gx, gy).Y) * opacity / 255
-			if cover == 0 || !image.Pt(px, py).In(img.Rect) {
-				continue
+	// The part of from that lands on img.
+	to := from.Sub(from.Min).Add(image.Pt(x, y)).Intersect(img.Rect)
+	from = to.Sub(image.Pt(x, y)).Add(from.Min)
+	for row := range to.Dy() {
+		src := glyphs.Pix[glyphs.PixOffset(from.Min.X, from.Min.Y+row):][:to.Dx()]
+		dst := img.Pix[img.PixOffset(to.Min.X, to.Min.Y+row):][:to.Dx()]
+		for i, g := range src {
+			if cover := int(g) * opacity / 255; cover != 0 {
+				dst[i] += uint8((255 - int(dst[i])) * cover / 255)
 			}
-			i := img.PixOffset(px, py)
-			img.Pix[i] += uint8((255 - int(img.Pix[i])) * cover / 255)
 		}
 	}
 }

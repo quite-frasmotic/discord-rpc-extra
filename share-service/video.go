@@ -32,10 +32,12 @@ const (
 	videoMaxBytes   = 50 << 20         // larger videos are not offered (copied audio is then encoded)
 	videoBitrate    = "128k"           // of the audio
 	videoJobs       = 2                // videos made at once
-	videoWait       = 4 * time.Second  // how long a bot's page request waits for its video
 	videoTimeout    = 5 * time.Minute  // for fetching the song and making the video
 	videoRetry      = 30 * time.Second // a failed video is not tried again before this
 )
+
+// videoWait is how long a bot's page request waits for a video being made.
+var videoWait = 4 * time.Second
 
 // videoSize is the video's size: the picture's, made even for H.264.
 func videoSize() (int, int) {
@@ -87,15 +89,22 @@ func (v *videoMaker) job(id string) *videoJob {
 	return job
 }
 
-// ready starts the video and reports whether it can be offered: made, or still being made after
-// wait (the bot's request for it then waits). A video that failed is not offered.
+// start begins making the video of a song, if it is not made or being made, so it is ready by the
+// time a link to it is posted: when a link is made (api.go) and when someone opens the song page.
+func (v *videoMaker) start(id string) {
+	v.job(id)
+}
+
+// ready starts the video and reports whether it is made, waiting up to wait for it. A video still
+// being made is not offered: bots give up on a video that takes too long, which leaves the
+// preview broken, so it shows the picture instead.
 func (v *videoMaker) ready(id string, wait time.Duration) bool {
 	job := v.job(id)
 	select {
 	case <-job.done:
 		return job.err == nil
 	case <-time.After(wait):
-		return true
+		return false
 	}
 }
 

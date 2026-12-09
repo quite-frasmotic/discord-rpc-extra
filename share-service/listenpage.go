@@ -17,7 +17,7 @@ const listenBody = `<div class="actions">
 <button id="toggle" hidden>Pause</button>
 <a id="songpage" class="button" target="_blank" rel="noopener" hidden>Song page</a>
 <a id="download" class="button" download hidden>Download</a>
-</div>
+` + openInButton + `</div>
 <details id="past">
 <summary>Listening history</summary>
 <ol id="history"></ol>
@@ -103,18 +103,17 @@ function show(next) {
     mode = 0;
     seekedAt = 0;
     $("songpage").hidden = $("download").hidden = !song;
+    showOpenIn(song && song.songPage);
     $("title").textContent = song ? song.title : "Listen along";
     $("artist").textContent = song ? song.artist : "";
     document.title = song ? song.artist + " - " + song.title : "Listen along";
     if (!song) {
-      $("icon").href = "data:,";
       disconnect();
     } else {
       $("songpage").href = song.songPage;
       $("download").href = endpoint("download", { id: song.id });
       $("download").textContent = downloadLabel(song.size);
-      $("icon").href = endpoint("art", { id: song.id }); // the tab icon is the song's cover
-      describeMedia(song, $("icon").href);
+      describeMedia(song, endpoint("art", { id: song.id }));
       newSky(song.id);
       if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
       if (stopped) disconnect();

@@ -140,8 +140,8 @@ func TestPreviewTags(t *testing.T) {
 	head, _, _ := strings.Cut(page, "<title>")
 	width, height := previewSize(false)
 	for _, want := range []string{
-		`<meta property="og:title" content="Fish &amp; &#34;Chips&#34; — &lt;b&gt;Live&lt;/b&gt;">`,
-		`<meta property="og:description" content="Test Album • 3:00">`,
+		`<meta property="og:title" content="Fish &amp; &#34;Chips&#34; - &lt;b&gt;Live&lt;/b&gt;">`,
+		`<meta property="og:description" content="3:00 - flac/96khz/900kbps file">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`<meta property="og:image" content="https://share.example.com/id/html1/cosmos.png?` + strings.ReplaceAll(query, "&", "&amp;") + `">`,
 		fmt.Sprintf(`<meta property="og:image:width" content="%d">`, width),
@@ -161,7 +161,7 @@ func TestPreviewTags(t *testing.T) {
 	page = get(srv, "GET", listenLink("alice", "", exp, ""), bot).Body.String()
 	for _, want := range []string{
 		`<meta property="og:title" content="alice has invited you to listen along with them">`,
-		`<meta property="og:description" content="Ärtist — Song/One">`,
+		`<meta property="og:description" content="Ärtist - Song/One">`,
 		`<meta property="og:image" content="https://share.example.com/listen/alice/cosmos.png?exp=`,
 		`&amp;id=playing1">`,
 	} {
@@ -198,6 +198,22 @@ func fakeFFmpeg(t *testing.T, fail bool, codec string, failCopy bool) {
 		}
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestAudioSpec(t *testing.T) {
+	for _, c := range []struct {
+		info songInfo
+		want string
+	}{
+		{songInfo{Suffix: "FLAC", SamplingRate: 96000, BitRate: 800}, "flac/96khz/800kbps"},
+		{songInfo{Suffix: "mp3", SamplingRate: 44100, BitRate: 320}, "mp3/44.1khz/320kbps"},
+		{songInfo{Suffix: "opus"}, "opus"},
+		{songInfo{}, ""},
+	} {
+		if got := audioSpec(c.info); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.info, got, c.want)
+		}
+	}
 }
 
 func TestPreviewModes(t *testing.T) {
@@ -273,4 +289,51 @@ func TestPreviewModes(t *testing.T) {
 	if w := get(srv, "GET", "/id/track2/video.mp4?"+query, ""); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("failed video: %d", w.Code)
 	}
+}
+
+// Videos are started when a link is made or the song page is opened, so they are ready when the
+// link is posted; a bot is only offered a finished one.
+func TestVideosStartEarly(t *testing.T) {
+	fakeFFmpeg(t, false, "mp3", false)
+	// An ffmpeg that takes a while.
+	fake, _ := exec.LookPath("ffmpeg")
+	slow := t.TempDir()
+	if err := os.WriteFile(filepath.Join(slow, "ffmpeg"), []byte("#!/bin/sh\nsleep 0.5\nexec "+fake+" \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", slow+string(os.PathListSeparator)+os.Getenv("PATH"))
+	defer func(wait time.Duration) { videoWait = wait }(videoWait)
+	videoWait = 50 * time.Millisecond
+
+	srv, _ := setup(t, &fakeNavidrome{})
+	srv.cfg.ServiceURL, srv.cfg.EmbedMode, srv.cfg.APIKey = "https://share.example.com", "video", "key"
+	srv.videos = newVideoMaker(srv, t.TempDir())
+	started := func(id string) bool {
+		srv.videos.mu.Lock()
+		defer srv.videos.mu.Unlock()
+		_, ok := srv.videos.jobs[id]
+		return ok
+	}
+	exp := time.Now().Add(time.Hour).Unix()
+	page := "/id/" + srv.songQuery("track1", exp)
+
+	// Opening the song page starts its video; a bot meanwhile gets the picture alone.
+	get(srv, "GET", page, "Mozilla/5.0")
+	if !started("track1") {
+		t.Fatal("opening the song page did not start its video")
+	}
+	if head := get(srv, "GET", page, "Discordbot/2.0").Body.String(); strings.Contains(head, "og:video") {
+		t.Error("a video being made was offered")
+	}
+	<-srv.videos.job("track1").done
+	if head := get(srv, "GET", page, "Discordbot/2.0").Body.String(); !strings.Contains(head, "og:video") {
+		t.Error("a finished video was not offered")
+	}
+
+	// Making a link starts the video of the song playing.
+	call := apiCaller(t, srv)
+	if code, _ := call("GET", "/api/song?user=alice", "", "", map[string]string{"Authorization": "Bearer key"}); code != 200 || !started("playing1") {
+		t.Errorf("making a link did not start its video: %d", code)
+	}
+	<-srv.videos.job("playing1").done
 }

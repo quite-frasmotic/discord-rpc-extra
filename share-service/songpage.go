@@ -10,7 +10,7 @@ const songStyle = `.timeline { font-size: min(14px, calc((100vw - 2rem) / 35)); 
 const songBody = `<div class="actions">
 <button id="play" hidden>Play</button>
 <a id="download" class="button" download hidden>Download</a>
-</div>
+` + openInButton + `</div>
 `
 
 const songScript = `// The song page: one song, played from the start under the visitor's control.
@@ -137,11 +137,11 @@ async function loadSong() {
   $("title").textContent = song.title;
   $("artist").textContent = song.artist;
   document.title = song.artist + " - " + song.title;
-  $("icon").href = endpoint("art"); // the tab icon is the song's cover
   $("download").href = endpoint("download");
   $("download").textContent = downloadLabel(song.size);
   $("download").hidden = false;
-  describeMedia(song, $("icon").href);
+  describeMedia(song, endpoint("art"));
+  showOpenIn(location.href);
   newSky(song.id);
   if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
   describe();

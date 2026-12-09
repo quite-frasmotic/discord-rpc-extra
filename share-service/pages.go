@@ -11,6 +11,11 @@ import (
 // the progress line with oooo mode and volume, and the footer. Song details come from tags, so the
 // scripts only ever insert them as text.
 
+// openInButton ends both pages' row of buttons: "open in...", which slides open to the right to
+// links to the song on YouTube and Spotify (open.go).
+const openInButton = `<span id="openin" class="button openin" hidden><button id="opener" class="inline" aria-expanded="false" aria-controls="sites">Open in...</button><span id="sites"> <a id="youtube" target="_blank" rel="noopener">youtube</a> / <a id="spotify" target="_blank" rel="noopener">spotify</a></span></span>
+`
+
 // The pages, ready to serve.
 var (
 	listenPage = buildPage("Listen along", "Connecting", 49, listenStyle, listenBody, listenScript)
@@ -87,9 +92,15 @@ h1, #artist, .state { text-align: center; }
 @keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(3, 248, 7, .7); } }
 .arrow { border: none; padding: .5rem; visibility: hidden; }
 .visualiser.open .arrow { visibility: visible; }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+/* The buttons may use the whole width of the window too, so "open in..." has room to open. */
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; width: calc(100vw - 2rem); margin-left: calc(50% - 50vw + 1rem); }
 button, .button { font: inherit; color: inherit; background: none; border: .5px solid var(--line); border-radius: 6px; padding: .25rem 1rem; cursor: pointer; text-decoration: none; }
 [hidden] { display: none !important; }
+.openin { white-space: pre; }
+#sites { display: inline-block; max-width: 0; overflow: hidden; vertical-align: bottom; visibility: hidden; transition: max-width .45s ease, visibility 0s .45s; }
+.openin.open #sites { visibility: visible; transition: max-width .45s ease; } /* its max-width is set to fit */
+#sites a { color: var(--accent); text-decoration: none; }
+#sites a:hover, #sites a:focus-visible { text-decoration: underline; }
 footer { margin-top: 4rem; text-align: center; }
 footer p { margin: .2rem 0; }
 .love { font-style: italic; font-size: .9rem; opacity: .55; }
@@ -377,6 +388,57 @@ try {
   const saved = NAMES.indexOf(localStorage.getItem("visualiser"));
   if (saved >= 0) style = saved;
 } catch (e) {}
+
+// "Open in...": clicking it slides out links to the song on YouTube and Spotify, which go through
+// the song page's open endpoints. showOpenIn points them at a song page, or hides them without one.
+$("opener").addEventListener("click", () => {
+  const open = $("openin").classList.toggle("open");
+  $("opener").setAttribute("aria-expanded", open);
+  $("sites").style.maxWidth = open ? $("sites").scrollWidth + "px" : "";
+});
+function showOpenIn(page) {
+  $("openin").hidden = !page;
+  if (!page) return;
+  for (const site of ["youtube", "spotify"]) {
+    const link = new URL(page, location.href);
+    link.pathname = link.pathname.replace(/\/+$/, "") + "/open/" + site;
+    $(site).href = link.href;
+  }
+}
+
+// The tab icon: a white ASCII ring on black that slowly swells and brightens, and settles back.
+// One breath's frames are drawn once, in the visualiser's font, then shown in turn. It stays still
+// for visitors who prefer less motion.
+function startIcon() {
+  const SIZE = 64, ACROSS = 11, DOWN = 6, FRAMES = 40, BREATH = 4000; // pixels, cells, ms
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = SIZE;
+  const g = canvas.getContext("2d");
+  const cellW = SIZE / ACROSS, cellH = SIZE / DOWN;
+  const frames = Array.from({ length: still ? 1 : FRAMES }, (_, f) => {
+    const pulse = still ? 0 : Math.sin(f / FRAMES * 2 * Math.PI);
+    const radius = 2.05 + 0.3 * pulse, bright = 0.8 + 0.25 * pulse; // in em, as the cells are
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, SIZE, SIZE);
+    g.fillStyle = "#fff";
+    g.font = cellH / 1.1 + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    for (let y = 0; y < DOWN; y++) {
+      for (let x = 0; x < ACROSS; x++) {
+        const d = Math.hypot((x - (ACROSS - 1) / 2) * 0.6, (y - (DOWN - 1) / 2) * 1.1);
+        const light = Math.exp(-Math.pow((d - radius) / 0.6, 2)) * bright;
+        const point = POINTS[Math.min(POINTS.length - 1, Math.round(light * (POINTS.length - 1)))];
+        if (point !== " ") g.fillText(point, (x + 0.5) * cellW, (y + 0.5) * cellH);
+      }
+    }
+    return canvas.toDataURL();
+  });
+  let shown = 0;
+  $("icon").href = frames[0];
+  if (frames.length > 1) setInterval(() => { shown = (shown + 1) % frames.length; $("icon").href = frames[shown]; }, BREATH / FRAMES);
+}
+document.fonts.load('10px "JetBrains Mono"').then(startIcon, startIcon);
 
 // The big bang. When the music starts, a flash with rays bursts from the middle and falls back into
 // itself, then a wave sweeps out to the edges and leaves the visualiser behind it. When the music

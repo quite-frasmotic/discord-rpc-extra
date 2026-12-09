@@ -10,6 +10,7 @@ package main
 //	/id/<track>/download?...               the original file, as a download
 //	/id/<track>/cosmos.png?...             a picture for link previews (preview.go)
 //	/id/<track>/video.mp4?...              a video for link previews (video.go)
+//	/id/<track>/open/<site>?...            the song on YouTube or Spotify (open.go)
 
 import (
 	"context"
@@ -42,6 +43,7 @@ type songInfo struct {
 	BitRate      int    `json:"bitRate"`      // kbps
 	SamplingRate int    `json:"samplingRate"` // Hz
 	Size         int64  `json:"size"`         // bytes
+	MBID         string `json:"musicBrainzId,omitempty"`
 }
 
 // songSignature signs a song page link. The "id:" prefix keeps it apart from listen along links.
@@ -77,6 +79,8 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		tags := ""
 		if isBot(r) {
 			tags = s.songTags(r, id, exp)
+		} else if s.cfg.EmbedMode == "video" {
+			s.videos.start(id) // the visitor may post the link next
 		}
 		servePage(w, songPage, tags)
 		return
@@ -89,7 +93,7 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 	case "audio":
 		s.relay(w, r, "stream", streamParams(id, q), "")
 		return
-	case "song", "art", "download":
+	case "song", "art", "download", "open/spotify", "open/youtube":
 	default:
 		text(w, http.StatusNotFound, "Not found")
 		return
@@ -114,6 +118,8 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		s.relay(w, r, "getCoverArt", url.Values{"id": {info.CoverArt}, "size": {coverArtSize}}, "")
 	case "download":
 		s.relay(w, r, "stream", url.Values{"id": {id}, "format": {"raw"}}, filename(info))
+	default:
+		s.serveOpen(w, r, info, strings.TrimPrefix(action, "open/"))
 	}
 }
 

@@ -253,16 +253,15 @@ func (b bigBang) universe(grid [cosmosRows][cosmosCols]byte, birth float64) [cos
 // frameWriter turns skies into raw yuv420p frames of videoSize, for ffmpeg. Every colour lies on
 // the palette's line between the background and the text, so a table gives each step's Y, U and V.
 type frameWriter struct {
-	img     *image.Paletted
+	img     *image.Paletted // the picture, padded to the video's size with background
 	w, h    int
 	frame   []byte
 	y, u, v [256]byte
 }
 
 func newFrameWriter() *frameWriter {
-	pw, ph := previewSize(false)
 	w, h := videoSize()
-	f := &frameWriter{img: image.NewPaletted(image.Rect(0, 0, pw, ph), previewPalette), w: w, h: h}
+	f := &frameWriter{img: image.NewPaletted(image.Rect(0, 0, w, h), previewPalette), w: w, h: h}
 	f.frame = make([]byte, w*h*3/2)
 	for i, c := range previewPalette {
 		r, g, b, _ := c.RGBA()
@@ -277,25 +276,19 @@ func newFrameWriter() *frameWriter {
 
 // draw makes the frame of a sky.
 func (f *frameWriter) draw(grid [cosmosRows][cosmosCols]byte) []byte {
-	clear(f.img.Pix)
+	pix := f.img.Pix // f.w wide, as Stride
+	clear(pix)
 	drawSky(f.img, grid)
-	at := func(x, y int) int { // the palette step, with the padding as background
-		if x < f.img.Rect.Dx() && y < f.img.Rect.Dy() {
-			return int(f.img.Pix[f.img.PixOffset(x, y)])
-		}
-		return 0
-	}
 	ys, us, vs := f.frame[:f.w*f.h], f.frame[f.w*f.h:f.w*f.h*5/4], f.frame[f.w*f.h*5/4:]
-	for y := range f.h {
-		for x := range f.w {
-			ys[y*f.w+x] = f.y[at(x, y)]
-		}
+	for i, step := range pix {
+		ys[i] = f.y[step]
 	}
 	for y := 0; y < f.h; y += 2 {
-		for x := 0; x < f.w; x += 2 {
-			step := (at(x, y) + at(x+1, y) + at(x, y+1) + at(x+1, y+1) + 2) / 4
-			i := y/2*(f.w/2) + x/2
-			us[i], vs[i] = f.u[step], f.v[step]
+		top, bottom := pix[y*f.w:][:f.w], pix[(y+1)*f.w:][:f.w]
+		u, v := us[y/2*(f.w/2):][:f.w/2], vs[y/2*(f.w/2):][:f.w/2]
+		for x := range u {
+			step := (int(top[2*x]) + int(top[2*x+1]) + int(bottom[2*x]) + int(bottom[2*x+1]) + 2) / 4
+			u[x], v[x] = f.u[step], f.v[step]
 		}
 	}
 	return f.frame
