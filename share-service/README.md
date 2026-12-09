@@ -20,12 +20,12 @@ original file. The link works for **24 hours**; its footer counts down.
 
 ## Listen along
 
-`/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play, song
-page, download and "open in..." buttons, volume, oooo mode, a history of what you heard and an ASCII
+`/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play,
+download and "open in..." buttons, volume, oooo mode, a history of what you heard and an ASCII
 visualiser (cosmos, bars or tunnel: click it for arrows that switch style). On both pages the
 visualiser starts with a big bang when the music does, and collapses when it stops, and the tab icon
 is a white ASCII ring on black that slowly pulses. "Open in..." slides open to links to the song on
-YouTube and Spotify: the service finds the Spotify track through ListenBrainz (by MusicBrainz ID, or
+YouTube and Spotify (on the listen along page, first its song page, named by `SITE_NAME`): the service finds the Spotify track through ListenBrainz (by MusicBrainz ID, or
 else artist, title and album, as the plugin does) and the YouTube video through song.link, when the
 link is clicked, and searches the site when they do not know the song. The signature covers the user
 and the expiry (24 hours).
@@ -43,9 +43,10 @@ and the expiry (24 hours).
   which has a box for an optional name ("lets the host know you're listening!"), and the channel is
   told "🎧 Sam joined <user>'s listen along: <artist> - <title>" (or "Someone") once the audio
   starts. Then a button beside Pause sends 🔥, ❤️, ❓ or ⏭ about the song playing ("🔥 Sam thinks
-  this is fire (<artist> - <title>)"), or with "..." a message of up to 50 characters ("💬 Sam:
-  <message>"). Names are whatever the listener types: nobody signs in. With
-  `LISTEN_WEBHOOK_MENTIONS`, the host's Discord account is mentioned in each notice. A visitor is
+  this is fire (<artist> - <title>)"), sweeping the emoji's shape over the visualiser and away, or
+  with "..." a message of up to 50 characters ("💬 Sam: <message>"). Names are whatever the
+  listener types: nobody signs in. With `LISTEN_WEBHOOK_MENTIONS`, the host's Discord account is
+  mentioned in each notice, and a join reads "joined your listen along". A visitor is
   announced once a minute and may react every second.
 - The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence,
   `fonts/LICENSE-Hactor`) and the visualiser [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
@@ -124,6 +125,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
    | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
+   | `SITE_NAME` | optional: what the listen along page's "open in..." calls the song page, default `song page` |
    | `LISTEN_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
    | `LISTEN_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |
 

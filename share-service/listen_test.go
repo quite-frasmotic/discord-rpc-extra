@@ -37,8 +37,12 @@ func TestListenAlong(t *testing.T) {
 		return w
 	}
 
-	if w := do(listenLink("alice", "", exp, ""), ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Song page") {
+	if w := do(listenLink("alice", "", exp, ""), ""); w.Code != 200 || !strings.Contains(w.Body.String(), `<a id="site" target="_blank" rel="noopener">song page</a> / <a id="youtube"`) {
 		t.Fatalf("page: %d", w.Code)
+	}
+	srv.listenHTML = newServer(config{SiteName: "<b>&co"}, nil).listenHTML
+	if w := do(listenLink("alice", "", exp, ""), ""); !strings.Contains(w.Body.String(), ">&lt;b&gt;&amp;co</a>") {
+		t.Error("SITE_NAME is not the link's name, escaped")
 	}
 
 	w := do(listenLink("alice", "state", exp, ""), "")

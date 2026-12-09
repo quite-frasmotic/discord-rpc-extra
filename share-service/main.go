@@ -15,6 +15,7 @@
 //	                      audio-video or audio, as in fxdrome
 //	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 //	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
+//	SITE_NAME             optional: what the listen page calls its link to the song page
 package main
 
 import (
@@ -87,7 +88,7 @@ func main() {
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
 			ListenWebhook: webhook, Mentions: mentions,
-			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache,
+			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, SiteName: get("SITE_NAME"),
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

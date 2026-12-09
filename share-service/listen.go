@@ -187,7 +187,7 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 		if isBot(r) {
 			tags = s.listenTags(r, user, exp)
 		}
-		servePage(w, listenPage, tags)
+		servePage(w, s.listenHTML, tags)
 	case "cosmos.png":
 		// Any song's: the picture shows nothing but its sky.
 		id := q.Get("id")

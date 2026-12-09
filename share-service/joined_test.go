@@ -81,7 +81,7 @@ func TestListenNotices(t *testing.T) {
 	}
 	// The host is mentioned, and nobody else can be.
 	m := messages(1)
-	if len(m) != 1 || m[0]["content"] != "<@123456789012345678> 🎧 Someone joined alice's listen along: Ärtist - Song/One" {
+	if len(m) != 1 || m[0]["content"] != "<@123456789012345678> 🎧 Someone joined your listen along: Ärtist - Song/One" {
 		t.Fatalf("notice: %v", m)
 	}
 	if mentions, _ := json.Marshal(m[0]["allowed_mentions"]); string(mentions) != `{"parse":[],"users":["123456789012345678"]}` {
@@ -92,8 +92,14 @@ func TestListenNotices(t *testing.T) {
 	send("alice", "joined", "POST", note("", "", ""))
 	now = now.Add(joinedGap)
 	send("alice", "joined", "POST", note("  Sam\n*the* <@1> ", "", ""))
-	if got := last(2); got != `<@123456789012345678> 🎧 **Sam \*the\* \<@`+"​"+`1\>** joined alice's listen along: Ärtist - Song/One` {
+	if got := last(2); got != `<@123456789012345678> 🎧 **Sam \*the\* \<@`+"​"+`1\>** joined your listen along: Ärtist - Song/One` {
 		t.Errorf("named: %q", got)
+	}
+
+	// Without a mention, the host is named.
+	send("bob", "joined", "POST", note("Sam", "", ""))
+	if got := last(3); got != "🎧 **Sam** joined bob's listen along" {
+		t.Errorf("unmentioned: %q", got)
 	}
 
 	// Reactions and messages; bob has no Discord ID, so nobody is mentioned.
@@ -108,7 +114,7 @@ func TestListenNotices(t *testing.T) {
 		if code := send(c.user, "react", "POST", note("Sam", c.kind, c.text)); code != http.StatusNoContent {
 			t.Errorf("%s: %d", c.kind, code)
 		}
-		if got := last(3 + i); got != c.want {
+		if got := last(4 + i); got != c.want {
 			t.Errorf("%s: %q, want %q", c.kind, got, c.want)
 		}
 	}
@@ -129,8 +135,8 @@ func TestListenNotices(t *testing.T) {
 			t.Errorf("%s %v: %d, want %d", c.what, c.note, code, c.want)
 		}
 	}
-	if n := len(messages(7)); n != 7 {
-		t.Errorf("%d notices, want 7", n)
+	if n := len(messages(8)); n != 8 {
+		t.Errorf("%d notices, want 8", n)
 	}
 
 	// Other POSTs are still refused, and so are bad signatures.

@@ -11,20 +11,25 @@ import (
 // the progress line with oooo mode and volume, and the footer. Song details come from tags, so the
 // scripts only ever insert them as text.
 
-// openInButton ends both pages' row of buttons: "open in...", which slides open to the right to
-// links to the song on YouTube and Spotify (open.go).
-const openInButton = `<span id="openin" class="button openin" hidden><button id="opener" class="inline" aria-expanded="false" aria-controls="sites">Open in...</button><span id="sites"> <a id="youtube" target="_blank" rel="noopener">youtube</a> / <a id="spotify" target="_blank" rel="noopener">spotify</a></span></span>
+// openIn ends both pages' row of buttons: "open in...", which slides open to the right to links to
+// the song on YouTube and Spotify (open.go), after first the links in first ("a / b / ").
+func openIn(first string) string {
+	return `<span id="openin" class="button openin" hidden><button id="opener" class="inline" aria-expanded="false" aria-controls="sites">Open in...</button><span id="sites"> ` +
+		first + `<a id="youtube" target="_blank" rel="noopener">youtube</a> / <a id="spotify" target="_blank" rel="noopener">spotify</a></span></span>
 `
+}
 
 // The pages, ready to serve.
 var (
-	listenPage = buildPage("Listen along", "Connecting", 49, listenStyle, listenBody, listenScript)
-	songPage   = buildPage("Song", "Loading", 58, songStyle, songBody, songScript)
+	listenPage = buildPage("Listen along", "Connecting", listenStyle, listenBody, listenScript)
+	songPage   = buildPage("Song", "Loading", songStyle, songBody, songScript)
 )
 
-// buildPage puts a page together. title and state show until its script knows better; bar is the
-// width of the progress line, in characters.
-func buildPage(title, state string, bar int, style, body, script string) string {
+// progressWidth is the width of the progress line, in characters.
+const progressWidth = 58
+
+// buildPage puts a page together. title and state show until its script knows better.
+func buildPage(title, state, style, body, script string) string {
 	return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -50,7 +55,7 @@ func buildPage(title, state string, bar int, style, body, script string) string 
 <audio id="audio" preload="auto"></audio>
 <script>
 "use strict";
-const BAR = ` + strconv.Itoa(bar) + `; // characters in the progress line
+const BAR = ` + strconv.Itoa(progressWidth) + `; // characters in the progress line
 ` + pageScript + script + `</script>
 </body></html>
 `
@@ -81,7 +86,7 @@ h1, #artist, .state { text-align: center; }
 .visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 0; }
 #vis { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
 /* The progress line sits midway between the visualiser and the buttons. */
-.timeline { margin: 1.25rem 0; font-size: min(14px, 2.6vw); line-height: 1.1; white-space: pre; text-align: center; }
+.timeline { margin: 1.25rem 0; font-size: min(14px, calc((100vw - 2rem) / 35)); line-height: 1.1; white-space: pre; text-align: center; }
 .inline { border: none; padding: 0; white-space: pre; }
 #quieter, #louder, #join, #toggle, #play, #vibe .switch { color: var(--accent); }
 /* Wide enough for "pause", so switching between play and pause does not move the buttons. */
@@ -488,8 +493,7 @@ function universe(grid) {
   const flashing = birth < FLASH, e = birth / FLASH;
   // The flash bursts out over its first third, then falls back in, faster and faster.
   const size = !flashing ? 0 : e < 0.3 ? 1 - Math.pow(1 - e / 0.3, 3) : 1 - Math.pow((e - 0.3) / 0.7, 2);
-  const s = flashing ? 0 : (birth - FLASH) / SWEEP;
-  const front = (Math.hypot(cx * 0.6, cy * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
+  const s = flashing ? 0 : (birth - FLASH) / SWEEP, front = waveFront(s);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const X = (x - cx) * 0.6, Y = (y - cy) * 1.1, d = Math.hypot(X, Y);
@@ -505,14 +509,72 @@ function universe(grid) {
         if (ray > 0.35 && ray > core) out[y][x] = rayLine(Math.atan2(Y, X));
         else out[y][x] = POINTS[Math.min(POINTS.length - 1, Math.round(Math.max(core, ray * 0.6) * (POINTS.length - 1)))];
       } else {
-        // The wave: a band of stars and dust, fading as it spreads out, with the visualiser behind it.
-        const wave = Math.exp(-Math.pow((d - front) / 0.7, 2)) * (1 - 0.6 * s) * (0.25 + 0.85 * grain(x + seed, y - seed));
-        if (wave > 0.2) out[y][x] = POINTS[Math.min(POINTS.length - 1, Math.round(wave * (POINTS.length - 1)))];
-        else if (d < front) out[y][x] = grid[y][x];
+        out[y][x] = crest(x, y, front, s) || (d < front ? grid[y][x] : " ");
       }
     }
   }
   return out;
+}
+
+// How far the big bang's wave has got, s of the way out (0 to 1), in em from the middle. It ends
+// past the corners.
+const waveFront = s => (Math.hypot((COLS - 1) / 2 * 0.6, (ROWS - 1) / 2 * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
+const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6, (y - (ROWS - 1) / 2) * 1.1);
+
+// The wave at cell (x, y), when its front is that far out: a band of stars and dust, fading as it
+// spreads out, or "" off the band.
+function crest(x, y, front, s) {
+  const wave = Math.exp(-Math.pow((fromMiddle(x, y) - front) / 0.7, 2)) * (1 - 0.6 * s) * (0.25 + 0.85 * grain(x + seed, y - seed));
+  return wave > 0.2 ? POINTS[Math.min(POINTS.length - 1, Math.round(wave * (POINTS.length - 1)))] : "";
+}
+
+// Pictures: showPicture sweeps an emoji's shape onto the visualiser with a wave like the big bang's,
+// covering it, and as soon as all of it is there a second wave sweeps the visualiser back.
+const UNVEIL = 0.7; // seconds for each wave
+const shapes = {};
+let picture = null; // { grid, start }
+
+function showPicture(emoji) {
+  shapes[emoji] = shapes[emoji] || shapeOf(emoji);
+  picture = { grid: shapes[emoji], start: performance.now() };
+  draw();
+}
+
+// shapeOf draws the emoji, and reads it back as the visualiser's points: brighter where it is
+// brighter and more solid.
+function shapeOf(emoji) {
+  const CW = 5, CH = 9; // pixels per cell, as tall for their width as the visualiser's cells
+  const canvas = document.createElement("canvas");
+  canvas.width = COLS * CW;
+  canvas.height = ROWS * CH;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.font = Math.round(canvas.height * 0.85) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  g.fillStyle = "#fff";
+  const m = g.measureText(emoji);
+  g.fillText(emoji, (canvas.width - m.actualBoundingBoxRight + m.actualBoundingBoxLeft) / 2,
+    (canvas.height + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  return Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => {
+    let light = 0;
+    for (let py = y * CH; py < (y + 1) * CH; py++) {
+      for (let px = x * CW; px < (x + 1) * CW; px++) {
+        const i = (py * canvas.width + px) * 4;
+        const luma = (0.3 * pixels[i] + 0.59 * pixels[i + 1] + 0.11 * pixels[i + 2]) / 255;
+        light += pixels[i + 3] / 255 * (0.35 + 0.65 * luma);
+      }
+    }
+    return POINTS[Math.min(POINTS.length - 1, Math.round(1.2 * light / (CW * CH) * (POINTS.length - 1)))];
+  }));
+}
+
+// unveil covers grid with the picture, as far as its waves have got.
+function unveil(grid) {
+  if (!picture) return grid;
+  const t = (performance.now() - picture.start) / 1000;
+  if (t >= 2 * UNVEIL) picture = null;
+  if (!picture || still) return picture ? picture.grid : grid;
+  const coming = t < UNVEIL, s = coming ? t / UNVEIL : t / UNVEIL - 1, front = waveFront(s);
+  return grid.map((row, y) => row.map((ch, x) => crest(x, y, front, s) || ((fromMiddle(x, y) < front) === coming ? picture.grid[y][x] : ch)));
 }
 
 function draw() {
@@ -526,10 +588,10 @@ function draw() {
   const dt = live && !still ? elapsed : 0;
   clock += dt;
   grow(elapsed);
-  vis.textContent = render(universe(STYLES[NAMES[style]](dt)));
+  vis.textContent = render(unveil(universe(STYLES[NAMES[style]](dt))));
   $("progress").textContent = progress();
-  // The big bang is quick, so it gets every frame the screen can show.
-  if (birth > 0 && birth < BORN && !frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
+  // The waves are quick, so they get every frame the screen can show.
+  if (((birth > 0 && birth < BORN) || (picture && !still)) && !frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
 }
 
 function labelVisualiser() {

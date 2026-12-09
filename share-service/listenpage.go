@@ -14,7 +14,7 @@ li { margin: .4rem 0; }
 li .button { float: right; width: 18ch; margin-left: .75rem; padding: 0 .6rem; font-size: .85rem; text-align: center; }
 /* Join, with the listener's name to its right when the host is told. */
 .joinbox { display: inline-flex; align-items: center; gap: .6rem; padding-right: .6rem; }
-.joinbox input, .reacts input { font: inherit; color: inherit; background: none; border: none; border-left: .5px solid var(--line); padding: 0 0 0 .6rem; width: 19ch; outline: none; }
+.joinbox input, .reacts input { font: inherit; color: inherit; background: none; border: none; padding: 0; width: 15ch; outline: none; }
 .joinbox input::placeholder, .reacts input::placeholder { color: var(--fg); opacity: .4; text-transform: lowercase; }
 .help { position: relative; display: inline-grid; place-items: center; width: 1.1em; height: 1.1em; border: .5px solid var(--line); border-radius: 50%; font-size: .75rem; line-height: 1; cursor: help; opacity: .7; }
 .help::after { content: attr(data-tip); position: absolute; bottom: calc(100% + .5rem); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .2rem .5rem; border: .5px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -24,23 +24,18 @@ li .button { float: right; width: 18ch; margin-left: .75rem; padding: 0 .6rem; f
 .reacts { white-space: pre; }
 .reacts .inline { padding: 0 .1rem; }
 #more, #send { color: var(--accent); }
-.reacts input { border-left: none; padding-left: 0; }
 /* ⏭'s emoji is a filled key, so it is drawn as text, in the accent colour itself. */
 .glyph { display: inline-block; color: var(--accent); }
 .tint { position: relative; display: inline-block; color: transparent; text-shadow: 0 0 0 var(--accent); }
 .tint::after { content: attr(data-e); position: absolute; left: 0; top: 0; text-shadow: none; filter: grayscale(1) contrast(1.2); mix-blend-mode: luminosity; }
-.floater { position: fixed; pointer-events: none; z-index: 1; animation: float 1.2s ease-out forwards; }
-@keyframes float { to { transform: translateY(-3rem); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { @keyframes float { to { opacity: 0; } } }
 `
 
-const listenBody = `<div class="actions">
-<span id="joinbox" class="button joinbox" hidden><button id="join" class="inline">Join</button><input id="name" maxlength="32" placeholder="username (optional)" autocomplete="nickname" aria-label="Your name (optional)" hidden><span id="help" class="help" tabindex="0" data-tip="lets the host know you're listening!" aria-label="lets the host know you're listening!" hidden>?</span></span>
+var listenBody = `<div class="actions">
+<span id="joinbox" class="button joinbox" hidden><button id="join" class="inline">Join</button><input id="name" maxlength="32" placeholder="name (optional)" autocomplete="nickname" aria-label="Your name (optional)" hidden><span id="help" class="help" tabindex="0" data-tip="lets the host know you're listening!" aria-label="lets the host know you're listening!" hidden>?</span></span>
 <button id="toggle" hidden>Pause</button>
 <span id="reacts" class="button reacts" hidden><span id="emojis"><button class="inline react" data-kind="fire" aria-label="Fire"><span class="tint" data-e="🔥">🔥</span></button> / <button class="inline react" data-kind="love" aria-label="Love it"><span class="tint" data-e="❤️">❤️</span></button> / <button class="inline react" data-kind="what" aria-label="What is this?"><span class="tint" data-e="❓">❓</span></button> / <button class="inline react" data-kind="skip" aria-label="Skip it"><span class="glyph">⏭︎</span></button> / <button id="more" class="inline" aria-label="Send a message">...</button></span><span id="say" hidden><input id="message" maxlength="50" placeholder="message" aria-label="Message to the host"> <button id="send" class="inline">send</button></span></span>
-<a id="songpage" class="button" target="_blank" rel="noopener" hidden>Song page</a>
 <a id="download" class="button" download hidden>Download</a>
-` + openInButton + `</div>
+` + openIn(`<a id="site" target="_blank" rel="noopener">`+siteNameMark+`</a> / `) + `</div>
 <details id="past">
 <summary>Listening history</summary>
 <ol id="history"></ol>
@@ -118,20 +113,10 @@ function play() {
     });
 }
 
-// A copy of what was sent floats up from where it was clicked, and fades.
-function float(from, what) {
-  const box = from.getBoundingClientRect();
-  const copy = what.cloneNode(true);
-  copy.classList.add("floater");
-  copy.style.left = box.left + "px";
-  copy.style.top = box.top + "px";
-  copy.addEventListener("animationend", () => copy.remove());
-  document.body.append(copy);
-}
-
+// A reaction's emoji sweeps over the visualiser and away again.
 for (const button of document.querySelectorAll(".react")) {
   button.addEventListener("click", () => {
-    float(button, button.firstElementChild);
+    showPicture(button.textContent);
     tell("react", { kind: button.dataset.kind });
   });
 }
@@ -144,13 +129,7 @@ function saying(on) {
 }
 function sendMessage() {
   const text = $("message").value.trim();
-  if (text) {
-    const bubble = document.createElement("span");
-    bubble.className = "tint";
-    bubble.dataset.e = bubble.textContent = "💬";
-    float($("send"), bubble);
-    tell("react", { kind: "say", text });
-  }
+  if (text) tell("react", { kind: "say", text });
   saying(false);
 }
 $("more").addEventListener("click", () => saying(true));
@@ -194,7 +173,7 @@ function show(next) {
   if (changed) {
     mode = 0;
     seekedAt = 0;
-    $("songpage").hidden = $("download").hidden = !song;
+    $("download").hidden = !song;
     showOpenIn(song && song.songPage);
     $("title").textContent = song ? song.title : "Listen along";
     $("artist").textContent = song ? song.artist : "";
@@ -202,7 +181,7 @@ function show(next) {
     if (!song) {
       disconnect();
     } else {
-      $("songpage").href = song.songPage;
+      $("site").href = song.songPage;
       $("download").href = endpoint("download", { id: song.id });
       $("download").textContent = downloadLabel(song.size);
       describeMedia(song, endpoint("art", { id: song.id }));
@@ -310,3 +289,6 @@ renderHistory();
 
 poll();
 `
+
+// siteNameMark stands in the listen page for SITE_NAME, the name of its link to the song page.
+const siteNameMark = "{{site name}}"

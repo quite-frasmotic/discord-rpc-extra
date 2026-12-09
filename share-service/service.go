@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"html"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -42,13 +43,15 @@ type config struct {
 	EmbedMode     string            // how song page previews offer the song: video, audio-video or audio (preview.go)
 	VideoDir      string            // where videos for previews are kept (video.go)
 	VideoCache    int64             // bytes they may take, or 0 for the default
+	SiteName      string            // what the listen page calls its link to the song page; optional
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
 type Server struct {
-	cfg       config
-	navidrome *subsonicClient
-	now       func() time.Time
+	cfg        config
+	navidrome  *subsonicClient
+	now        func() time.Time
+	listenHTML string // listenPage, with the site name
 
 	listen  listenState
 	songs   songCache
@@ -59,7 +62,11 @@ type Server struct {
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
+	if cfg.SiteName == "" {
+		cfg.SiteName = "song page"
+	}
 	s := &Server{cfg: cfg, navidrome: nd, now: time.Now}
+	s.listenHTML = strings.Replace(listenPage, siteNameMark, html.EscapeString(cfg.SiteName), 1)
 	s.videos = newVideoMaker(s, cfg.VideoDir)
 	return s
 }

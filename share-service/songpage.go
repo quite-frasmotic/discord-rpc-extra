@@ -1,16 +1,14 @@
 package main
 
-// The song page's own parts; see pages.go for the rest. Its progress line is wider than the
-// listen along page's, and it is a slider.
+// The song page's own parts; see pages.go for the rest. Its progress line is a slider.
 
-const songStyle = `.timeline { font-size: min(14px, calc((100vw - 2rem) / 35)); }
-#progress { cursor: pointer; }
+const songStyle = `#progress { cursor: pointer; }
 `
 
-const songBody = `<div class="actions">
+var songBody = `<div class="actions">
 <button id="play" hidden>Play</button>
 <a id="download" class="button" download hidden>Download</a>
-` + openInButton + `</div>
+` + openIn("") + `</div>
 `
 
 const songScript = `// The song page: one song, played from the start under the visitor's control.

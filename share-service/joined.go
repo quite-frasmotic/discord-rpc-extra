@@ -117,7 +117,7 @@ func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request, user strin
 			return
 		}
 	} else {
-		line = fmt.Sprintf("🎧 %s joined %s's listen along", who, discordEscape(user))
+		line = fmt.Sprintf("🎧 %s joined %s", who, s.whoseListenAlong(user))
 		if !s.joined.allow(user, note.Visitor, joinedGap, s.now()) {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -139,6 +139,15 @@ func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request, user strin
 		}
 	}
 	go s.notifyWebhook(user, line)
+}
+
+// whoseListenAlong names user's listen along in a join notice: "your listen along" when they are
+// mentioned in it.
+func (s *Server) whoseListenAlong(user string) string {
+	if s.cfg.Mentions[user] != "" {
+		return "your listen along"
+	}
+	return discordEscape(user) + "'s listen along"
 }
 
 // oneLine tidies what a listener typed: one line, without control characters, at most max
