@@ -15,9 +15,10 @@ li .button { float: right; width: 18ch; margin-left: .75rem; padding: 0 .6rem; f
 /* Join, with the listener's name to its right when the host is told. */
 .joinbox { display: inline-flex; align-items: center; gap: .6rem; padding-right: .6rem; }
 .joinbox input, .reacts input { font: inherit; color: inherit; background: none; border: none; padding: 0; width: 15ch; outline: none; }
+#name { margin-left: .4rem; } /* with the gap, as far from Join as Join is from the left edge */
 .joinbox input::placeholder, .reacts input::placeholder { color: var(--fg); opacity: .4; text-transform: lowercase; }
 .help { position: relative; display: inline-grid; place-items: center; width: 1.1em; height: 1.1em; border: .5px solid var(--line); border-radius: 50%; font-size: .75rem; line-height: 1; cursor: help; opacity: .7; }
-.help::after { content: attr(data-tip); position: absolute; bottom: calc(100% + .5rem); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .2rem .5rem; border: .5px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.help::after { content: attr(data-tip); position: absolute; top: calc(100% + .5rem); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .2rem .5rem; border: .5px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .help:hover::after, .help:focus-visible::after { opacity: 1; }
 /* Reactions: emoji shaded in the accent colour. Under the emoji is its silhouette in the accent
    colour; over it, the emoji in grey, which lends the silhouette its light and shade. */
