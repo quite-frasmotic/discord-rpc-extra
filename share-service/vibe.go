@@ -136,13 +136,23 @@ audio.addEventListener("playing", () => {
 
 // The star field: stars spread over the whole window in the visualiser's cells, lined up with them
 // on every frame. A dusty band of the Milky Way crosses it, with a few clusters, constellations
-// joined by faint lines, and stars scattered everywhere, all twinkling slowly. Now and then one
-// glints in the accent colour. Stars are kept in cells from the middle of the visualiser, laid out
+// joined by faint lines, and stars scattered everywhere, all twinkling slowly, while patches of
+// shimmer drift over them. Now and then one glints in the accent colour. Stars are kept in cells from the middle of the visualiser, laid out
 // for the window's size; the field spreads out from the visualiser and back again.
 const field = $("field"), pen = field.getContext("2d");
 let stars = [], laidOut = "", glints = new Map(); // glints: star to when it began, in seconds
 let spread = 0, fieldClock = 0, fieldLast = 0, fieldRunning = false, ink = null;
 const GLINT = 4; // seconds
+
+// Shimmer: where three slow ripples, each going its own way, crest together, a soft patch of light
+// gathers and drifts on, so that stars near each other brighten, glow and scintillate together.
+const RIPPLES = Array.from({ length: 3 }, (_, i) => {
+  const angle = (i + 0.6 * Math.random()) * 2 * Math.PI / 3;
+  return { u: Math.cos(angle), v: Math.sin(angle), size: 2.5 + 2 * Math.random(), speed: 0.3 + 0.25 * Math.random(), phase: 7 * Math.random() };
+});
+
+// shimmer is how much a patch lights a point x, y em from the middle of the visualiser: 0 to 1.
+const shimmer = (x, y) => RIPPLES.reduce((light, r) => light * (0.5 + 0.5 * Math.sin((x * r.u + y * r.v) / r.size - fieldClock * r.speed + r.phase)), 1);
 
 // Constellations, as stars ([x, y, 1 if bright]) and the lines between them, y down.
 const CONSTELLATIONS = [
@@ -306,7 +316,7 @@ function paintField() {
     if (words.some(r => x > r.left && x < r.right && y > r.top && y < r.bottom)) continue;
     // A bright edge where the field is spreading, and where a surge's wave is passing.
     const edge = spread < 1 ? 0.9 * Math.exp(-Math.pow((front - d) / 2.5, 2)) : 0, wave = t < SURGE ? surgeGlow(d, t) : 0;
-    paintStar(star, { x, y }, { lift: edge + wave, flare: star.phase < 2 ? wave : 0 });
+    paintStar(star, { x, y }, { lift: edge + wave, flare: star.phase < 2 ? wave : 0, shine: shimmer(star.u * 0.6, star.v * 1.1) });
   }
   pen.globalAlpha = 1;
   pen.shadowBlur = 0;
@@ -328,18 +338,21 @@ function wordBoxes(cw, ch) {
   return boxes;
 }
 
-// paintStar draws a star as bright as its twinkle has it, with glow.lift on top (0 to about 1), in a
-// halo if it is a constellation's. Now and then a twinkle peaks well above the star's usual light. It
-// turns to the accent colour while it glints, and by glow.flare.
-function paintStar(star, { x, y }, { lift, flare }) {
+// paintStar draws a star as bright as its twinkle and glow.shine, the shimmer where it is, have it,
+// with glow.lift on top (0 to about 1), in a halo if it is a constellation's or the shimmer is bright.
+// Now and then a twinkle peaks well above the star's usual light. It turns to the accent colour while
+// it glints, and by glow.flare.
+function paintStar(star, { x, y }, { lift, flare, shine }) {
   const turn = fieldClock * star.rate + star.phase, twinkle = 0.5 + 0.5 * Math.sin(turn);
   const peak = 0.6 * Math.pow(Math.max(0, Math.sin(0.29 * turn + 2 * star.phase)), 16);
-  const light = Math.min(1, star.light * (1 - star.depth * twinkle + peak) + lift * (star.line ? 0.4 : 1));
+  const scintillate = 1 - 0.4 * shine * (0.5 + 0.5 * Math.sin(9 * fieldClock + 5 * star.phase));
+  const shimmered = (0.65 + 1.6 * shine) * scintillate * (1 - 0.6 * star.depth * twinkle + peak);
+  const light = Math.min(1, star.light * shimmered + lift * (star.line ? 0.4 : 1));
   const began = glints.get(star), since = fieldClock - began;
   if (since > GLINT) glints.delete(star);
   const glint = star.line ? 0 : Math.max(since < GLINT ? Math.pow(Math.sin(Math.PI * since / GLINT), 2) : 0, flare);
-  const glyph = lift > 0.5 || glint > 0.6 ? brighter(star.glyph) : star.glyph;
-  pen.shadowBlur = star.halo ? 6 : 0;
+  const glyph = lift > 0.5 || glint > 0.6 || (shine > 0.5 && !star.line) ? brighter(star.glyph) : star.glyph;
+  pen.shadowBlur = star.halo ? 6 : shine > 0.5 ? 8 * shine : 0;
   pen.shadowColor = ink.text;
   pen.fillStyle = ink.text;
   pen.globalAlpha = light * (1 - glint);

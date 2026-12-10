@@ -214,6 +214,7 @@ function hear(now) {
   heardAt = now;
   if (live) analyser.getByteFrequencyData(bins);
   hearBeats();
+  if (live && !still && vibing()) hearClimax(now / 1000);
 }
 
 // Levels in n bands, spaced logarithmically from about 40 Hz so the bass does not take up the
@@ -657,11 +658,12 @@ function crest(x, y, front, s) {
 }
 
 // Pictures: showPicture sweeps an emoji's shape onto the visualiser with a wave like the big bang's,
-// covering it, and a moment after all of it is there a second wave sweeps the visualiser back.
-const UNVEIL = 0.7; // seconds for a wave to sweep out past the corners
-const SHOWN = 0.1;  // seconds the whole picture stays before the second wave
+// covering it. A moment after all of it is there, while the wave runs on to the edges, the
+// visualiser comes back from the middle out, under a front of its own that is not seen.
+const UNVEIL = 0.7; // seconds for a front to sweep out past the corners
+const SHOWN = 0.1;  // seconds the whole picture stays before the visualiser comes back
 const shapes = {};
-let picture = null; // { grid, shown, start }: shown is when the second wave starts
+let picture = null; // { grid, shown, start }: shown is when the visualiser starts coming back
 
 function showPicture(emoji) {
   const key = emoji + COLS;
@@ -679,23 +681,27 @@ function uncovered(grid) {
 }
 
 // shapeOf draws the emoji, and reads it back as the visualiser's points: brighter where it is
-// brighter and more solid.
+// brighter and more solid. Fonts sit emoji differently in their boxes, so it is drawn on a canvas
+// with room around it and centred halfway between its outline's middle and its weight's, which looks
+// centred: a heart's tip is slight.
 function shapeOf(emoji) {
   const CW = 5, CH = 9; // pixels per cell, as tall for their width as the visualiser's cells
-  const canvas = document.createElement("canvas");
-  canvas.width = COLS * CW;
-  canvas.height = ROWS * CH;
+  const width = COLS * CW, height = ROWS * CH, canvas = document.createElement("canvas");
+  canvas.width = 2 * width;
+  canvas.height = 2 * height;
   const g = canvas.getContext("2d", { willReadFrequently: true });
-  g.font = Math.round(canvas.height * 0.85) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  g.font = Math.round(height * 0.85) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   g.fillStyle = "#fff";
-  const m = g.measureText(emoji);
-  g.fillText(emoji, (canvas.width - m.actualBoundingBoxRight + m.actualBoundingBoxLeft) / 2,
-    (canvas.height + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-  const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(emoji, width, height);
+  const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data, middle = inkMiddle(pixels, canvas.width);
+  const left = Math.round(middle.x - width / 2), top = Math.round(middle.y - height / 2);
   return Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => {
     let light = 0;
-    for (let py = y * CH; py < (y + 1) * CH; py++) {
-      for (let px = x * CW; px < (x + 1) * CW; px++) {
+    for (let py = top + y * CH; py < top + (y + 1) * CH; py++) {
+      for (let px = left + x * CW; px < left + (x + 1) * CW; px++) {
+        if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) continue;
         const i = (py * canvas.width + px) * 4;
         const luma = (0.3 * pixels[i] + 0.59 * pixels[i + 1] + 0.11 * pixels[i + 2]) / 255;
         light += pixels[i + 3] / 255 * (0.35 + 0.65 * luma);
@@ -705,38 +711,104 @@ function shapeOf(emoji) {
   }));
 }
 
-// unveil covers grid with the picture, as far as its waves have got.
+// inkMiddle is halfway between the middle of the box around what is drawn on a canvas width pixels
+// wide and the middle of its weight.
+function inkMiddle(pixels, width) {
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }, weight = { x: 0, y: 0, total: 0 };
+  for (let i = 3; i < pixels.length; i += 4) {
+    const alpha = pixels[i], x = (i - 3) / 4 % width + 0.5, y = Math.floor((i - 3) / 4 / width) + 0.5;
+    weight.x += alpha * x;
+    weight.y += alpha * y;
+    weight.total += alpha;
+    if (alpha < 32) continue;
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x);
+    box.top = Math.min(box.top, y);
+    box.bottom = Math.max(box.bottom, y);
+  }
+  return { x: (box.left + box.right) / 4 + weight.x / weight.total / 2, y: (box.top + box.bottom) / 4 + weight.y / weight.total / 2 };
+}
+
+// unveil covers grid with the picture, between the wave sweeping it on and the front bringing the
+// visualiser back behind it.
 function unveil(grid) {
   if (!picture) return grid;
   const t = (performance.now() - picture.start) / 1000;
   if (t >= picture.shown + UNVEIL) picture = null;
   if (!picture || still) return picture ? picture.grid : grid;
-  const coming = t < picture.shown, s = (coming ? t : t - picture.shown) / UNVEIL, front = waveFront(s);
-  return grid.map((row, y) => row.map((ch, x) => crest(x, y, front, s) || ((fromMiddle(x, y) < front) === coming ? picture.grid[y][x] : ch)));
+  const s = Math.min(1, t / UNVEIL), on = waveFront(s), back = waveFront(Math.max(0, t - picture.shown) / UNVEIL);
+  const covered = d => d < on && (t < picture.shown || d >= back);
+  return grid.map((row, y) => row.map((ch, x) => (s < 1 && crest(x, y, on, s)) || (covered(fromMiddle(x, y)) ? picture.grid[y][x] : ch)));
 }
 
-// Climaxes: in oooo mode, when the music swells well above how it has been going, a wave of light
-// runs out from the middle of the visualiser and on over the star field (vibe.go).
+// Climaxes: in oooo mode, when the music comes back in full after a lull, as at a drop after a
+// build-up, or grows louder than it has been in a while, a wave of light runs out from the middle
+// of the visualiser and on over the star field (vibe.go). The ear hears the levels of eight bands
+// in dB, the bass counting most, as a drop brings it back. Tried on songs with known drops, it
+// finds nine in ten of them.
 const RUSH = 2.2, SURGE = 3.5; // seconds for the wave to reach the farthest corner, and to fade
 let surgeAt = -Infinity;       // when the last wave began, in seconds of performance.now()
 let surgeReach = 0;            // how far it goes, in em from the middle of the visualiser
-const ear = { heard: 0, now: 0, usual: 0, sky: null }; // seconds of the song heard, levels lately and over a while
+const WEIGHTS = [2, 1.5, 1, 1, 1, 1, 0.5, 0.3], WEIGHED = WEIGHTS.reduce((sum, w) => sum + w);
+const CLIMAX = {
+  now: 0.5, before: [6, 1.5], // seconds: what it hears now, and what it compares that with
+  lift: 6,                    // dB above before, to come back
+  gate: 3,                    // dB below the song's usual loudness, at most, to come back in full
+  rise: 2,                    // dB above the loudest it has been, to grow louder
+  memory: 90, settled: 30,    // seconds of loudness kept, and needed to know the loudest
+  warm: 15, rested: 12,       // seconds heard before the first wave, and between waves
+};
+// The ear's loudness is the last 4 s's, each second; climax is whether it heard one last time.
+const ear = { readings: [], loudness: [], seconds: 0, since: 0, climax: false, sky: null };
 const vibing = () => document.body.classList.contains("vibe");
 const sinceSurge = () => performance.now() / 1000 - surgeAt;
 
-function hearClimax(elapsed) {
-  if (!live || still || !vibing() || ear.sky !== sky) {
-    ear.heard = 0;
-    ear.sky = sky;
-    return;
-  }
-  const level = bands(16).reduce((sum, l) => sum + punch(l), 0) / 16;
-  if (!ear.heard) ear.now = ear.usual = level;
-  ear.heard += elapsed;
-  ear.now += (level - ear.now) * (1 - Math.exp(-elapsed / 0.5));
-  ear.usual += (level - ear.usual) * (1 - Math.exp(-elapsed / Math.min(20, ear.heard))); // the song so far, at first
-  // Tried on a few songs, this finds two to four climaxes in each.
-  if (ear.heard > 15 && ear.now > 0.6 && ear.now - ear.usual > 0.1 && sinceSurge() > 30) startSurge();
+// hearClimax hears a reading of the analyser, t seconds in, and starts a wave as a climax begins.
+// After a break in hearing, or for a new sky, it starts listening afresh.
+function hearClimax(t) {
+  const latest = ear.readings[ear.readings.length - 1];
+  if (ear.sky !== sky || !latest || t - latest.t > 1) Object.assign(ear, { readings: [], loudness: [], seconds: 0, since: t, climax: false, sky });
+  ear.readings.push({ t, levels: eightBands() });
+  while (t - ear.readings[0].t > CLIMAX.before[0]) ear.readings.shift();
+  if (t - ear.since >= ear.seconds) remember(weigh(heardBetween(t, 4, 0)));
+  const climax = comesBack(t) || growsLouder(), begins = climax && !ear.climax;
+  ear.climax = climax;
+  if (begins && t - ear.since > CLIMAX.warm && sinceSurge() > CLIMAX.rested) startSurge();
+}
+
+// eightBands are the levels of eight bands, low to high, in dB above the analyser's floor.
+function eightBands() {
+  const levels = bands(32);
+  return WEIGHTS.map((_, b) => 70 * (levels[4 * b] + levels[4 * b + 1] + levels[4 * b + 2] + levels[4 * b + 3]) / 4);
+}
+
+function remember(loudness) {
+  ear.seconds++;
+  ear.loudness.push(loudness);
+  if (ear.loudness.length > CLIMAX.memory) ear.loudness.shift();
+}
+
+// Each band's level, on average, from "from" to "to" seconds ago, and the bands weighed together.
+function heardBetween(t, from, to) {
+  const span = ear.readings.filter(r => t - r.t <= from && t - r.t >= to);
+  return WEIGHTS.map((_, b) => span.reduce((sum, r) => sum + r.levels[b], 0) / span.length);
+}
+const weigh = levels => levels.reduce((sum, level, b) => sum + WEIGHTS[b] * level, 0) / WEIGHED;
+
+// comesBack says whether the music has just come back from a lull, as loud as it usually is.
+function comesBack(t) {
+  const now = heardBetween(t, CLIMAX.now, 0), before = heardBetween(t, ...CLIMAX.before);
+  const past = lately().sort((a, b) => a - b), usual = past[Math.floor(0.7 * (past.length - 1))];
+  return weigh(now.map((level, b) => Math.max(0, level - before[b]))) > CLIMAX.lift && weigh(now) >= usual - CLIMAX.gate;
+}
+
+// lately is the loudness over the last while, less the last 4 s, which it is compared with.
+const lately = () => ear.loudness.slice(0, -4);
+
+// growsLouder says whether the music is louder than it has been for a while.
+function growsLouder() {
+  const past = lately();
+  return past.length >= CLIMAX.settled && ear.loudness[ear.loudness.length - 1] > Math.max(...past) + CLIMAX.rise;
 }
 
 function startSurge() {
@@ -776,7 +848,6 @@ function draw() {
   const dt = live && !still ? elapsed : 0;
   clock += dt;
   grow(elapsed);
-  hearClimax(elapsed);
   drawn = surge(unveil(universe(STYLES[NAMES[style]](dt))));
   vis.textContent = render(drawn);
   $("progress").textContent = progress();

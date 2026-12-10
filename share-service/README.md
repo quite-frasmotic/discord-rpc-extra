@@ -30,7 +30,9 @@ the low mids and sparks on hits in the treble, and trails stardust with the treb
 pulsar is put away for now: `PULSAR` in `pages.go`, `showPulsar` in `sparkle.go`.) Oooo mode hides
 everything but the song's title and artist, crossfades the visualiser to twice its resolution, lets
 the cosmos spill past its edges and spreads its stars over the page as a twinkling field of
-constellations, which lights up at the music's climaxes; a click anywhere ends it. "Open in..." slides open to links to the song on
+constellations, over which patches of shimmer drift. The field lights up at the music's climaxes:
+a drop, when the bass comes back after a lull, or the song growing louder than it has been in a
+while. A click anywhere ends it. "Open in..." slides open to links to the song on
 YouTube and Spotify (on the listen along page, first its song page, named by `SITE_NAME`): the service finds the Spotify track through ListenBrainz (by MusicBrainz ID, or
 else artist, title and album, as the plugin does) and the YouTube video through song.link, when the
 link is clicked, and searches the site when they do not know the song. The signature covers the user
@@ -53,7 +55,7 @@ and the expiry (24 hours).
   which has a box for an optional name ("lets the host know you're listening!"), and the channel is
   told "🎧 Sam joined <user>'s listen along: <artist> - <title>" (or "Someone") once the audio
   starts. Then a button beside Pause sends 🔥, ❤️, ❓ or ⏭ about the song playing ("🔥 Sam thinks
-  this is fire (<artist> - <title>)"), sweeping the emoji's shape over the visualiser and away, or
+  this is fire (<artist> - <title>)"), sweeping the emoji's shape over the visualiser, then letting the visualiser back, or
   with "..." a message of up to 50 characters ("💬 Sam: <message>"). Names are whatever the
   listener types: nobody signs in. With `LISTEN_WEBHOOK_MENTIONS`, the host's Discord account is
   mentioned in each notice, and a join reads "joined your listen along". A visitor is
