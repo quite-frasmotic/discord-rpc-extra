@@ -134,7 +134,7 @@ func trackPlaylist(user, trackID string) string {
 	heard := remember(user, trackID)
 	around := append(playQueue(user), heard[:len(heard)-1]...)
 	best, bestScore := "", 0
-	for _, p := range playlists(user) {
+	for _, p := range includedPlaylists(user) {
 		if score := playlistScore(user, p, trackID, around); score > bestScore {
 			best, bestScore = p.Name, score
 		}
@@ -185,6 +185,31 @@ func playQueue(user string) []string {
 		return nil
 	}
 	return res.PlayQueue.ids()
+}
+
+// includedPlaylists lists the user's playlists, less those the configuration excludes by name, such
+// as one with every song in.
+func includedPlaylists(user string) []playlist {
+	excluded := excludedPlaylists()
+	var included []playlist
+	for _, p := range playlists(user) {
+		if !excluded[strings.ToLower(strings.TrimSpace(p.Name))] {
+			included = append(included, p)
+		}
+	}
+	return included
+}
+
+// excludedPlaylists reads the comma-separated names of the playlists to exclude, in lower case.
+func excludedPlaylists() map[string]bool {
+	raw, _ := pdk.GetConfig(excludedPlaylistsKey)
+	excluded := map[string]bool{}
+	for _, name := range strings.Split(raw, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			excluded[strings.ToLower(name)] = true
+		}
+	}
+	return excluded
 }
 
 func playlists(user string) []playlist {

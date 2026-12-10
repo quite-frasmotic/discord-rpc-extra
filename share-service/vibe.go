@@ -13,7 +13,7 @@ const vibeStyle = `#vibe .oooo { font-style: italic; }
 h1, #artist { transition: color 1.5s; }
 .state, .timeline, .actions, details, footer { transition: opacity 1.5s, visibility 1.5s; }
 body.vibe { background-color: #000; }
-html:has(body.vibe), body.vibe { overflow: hidden; } /* what is hidden still takes room below */
+html:has(body.vibe) { overflow: hidden; } /* what is hidden still takes room below */
 /* The visualiser at the resolution it is leaving, fading out over the new one. */
 #ghost { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .9s ease; }
 body.vibe :is(h1, #artist) { color: var(--accent); }

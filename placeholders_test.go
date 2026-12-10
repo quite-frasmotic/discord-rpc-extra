@@ -60,15 +60,19 @@ var _ = Describe("activity name placeholders", func() {
 
 	Describe("{playlist}", func() {
 		BeforeEach(func() {
+			pdk.PDKMock.On("GetConfig", excludedPlaylistsKey).Return(" all songs ,Other", true).Maybe()
 			host.CacheMock.On("GetString", "playlist.list.alice").Return("", false, nil)
 			host.CacheMock.On("GetString", mock.MatchedBy(func(key string) bool { return key != "playlist.history.alice" })).
 				Return("", false, nil)
 			host.SubsonicAPIMock.On("Call", "/getPlaylists?u=alice").Return(answer(`"playlists":{"playlist":[
+				{"id":"p3","name":"All Songs","changed":"c"},
 				{"id":"p1","name":"Mixed","changed":"a"},{"id":"p2","name":"Road trip","changed":"b"}]}`), nil)
 			host.SubsonicAPIMock.On("Call", "/getPlaylist?id=p1&u=alice").
 				Return(answer(`"playlist":{"entry":[{"id":"t3"},{"id":"t9"}]}`), nil)
 			host.SubsonicAPIMock.On("Call", "/getPlaylist?id=p2&u=alice").
 				Return(answer(`"playlist":{"entry":[{"id":"t1"},{"id":"t2"},{"id":"t3"}]}`), nil)
+			host.SubsonicAPIMock.On("Call", "/getPlaylist?id=p3&u=alice").
+				Return(answer(`"playlist":{"entry":[{"id":"t1"},{"id":"t2"},{"id":"t3"},{"id":"t9"}]}`), nil)
 		})
 
 		It("names the playlist with the tracks played before it", func() {
@@ -85,6 +89,14 @@ var _ = Describe("activity name placeholders", func() {
 				Return(answer(`"playQueue":{"entry":[{"id":"t9"},{"id":"t3"}]}`), nil)
 
 			Expect(lookUpPlaceholders("{playlist}", "alice", "t3")).To(Equal("Mixed"))
+		})
+
+		It("leaves out the excluded playlists", func() {
+			host.CacheMock.On("GetString", "playlist.history.alice").Return(`["t1","t2"]`, true, nil)
+			host.SubsonicAPIMock.On("Call", "/getPlayQueue?u=alice").Return("", errors.New("no queue"))
+
+			Expect(lookUpPlaceholders("{playlist}", "alice", "t3")).To(Equal("Road trip"))
+			host.SubsonicAPIMock.AssertNotCalled(GinkgoT(), "Call", "/getPlaylist?id=p3&u=alice")
 		})
 
 		It("is blank when nothing else played is in a playlist with the track", func() {

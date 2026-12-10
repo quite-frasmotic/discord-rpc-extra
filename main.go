@@ -27,6 +27,7 @@ const (
 	usersKey                = "users"
 	activityNameKey         = "activityname"
 	activityNameTemplateKey = "activitynametemplate"
+	excludedPlaylistsKey    = "excludedplaylists"
 	memberListKey           = "memberlist"
 	playButtonKey           = "playbutton"
 	playButtonLabelKey      = "playbuttonlabel"

@@ -68,6 +68,12 @@
           "description": "Template for the activity name. Available placeholders: {track}, {artist}, {artists}, {album}, {spec} (e.g. flac/96khz/1000kbps), {playlist} (the playlist it is likely played from, or blank)",
           "default": "{artist} - {track}"
         },
+        "excludedplaylists": {
+          "type": "string",
+          "title": "Playlists to leave out of {playlist}",
+          "description": "Comma-separated names of playlists never shown as {playlist}, such as one with all your songs in, e.g. All songs, Liked",
+          "default": ""
+        },
         "memberlist": {
           "type": "string",
           "title": "Member List Display",
@@ -175,6 +181,19 @@
         {
           "type": "Control",
           "scope": "#/properties/activitynametemplate",
+          "rule": {
+            "effect": "SHOW",
+            "condition": {
+              "scope": "#/properties/activityname",
+              "schema": {
+                "const": "Custom"
+              }
+            }
+          }
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/excludedplaylists",
           "rule": {
             "effect": "SHOW",
             "condition": {

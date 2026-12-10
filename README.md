@@ -154,6 +154,8 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC
     players that keep one): of the user's playlists with the track in, the one with the most of
     those in too. Blank when none of them is in such a playlist, so usually blank for the first
     track of a session.
+    Playlists named in **Playlists to leave out of {playlist}** (comma-separated, any case), such
+    as one with all your songs in, are never chosen.
 
 #### Member List Display
 - **What it is**: Which line of the activity Discord shows in the member list, independently of the Activity Name Display
