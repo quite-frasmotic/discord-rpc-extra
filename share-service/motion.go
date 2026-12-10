@@ -20,8 +20,8 @@ const (
 	fftSize      = 2048  // the page's analyser.fftSize
 )
 
-// analyser works out what getByteFrequencyData gives, with the AnalyserNode's defaults (smoothing
-// 0.8, from -100 to -30 dB), following the Web Audio spec: a Blackman window, the FFT's magnitudes
+// analyser works out what getByteFrequencyData gives, with the page's AnalyserNode (smoothing 0.8,
+// from -100 to -10 dB), following the Web Audio spec: a Blackman window, the FFT's magnitudes
 // over fftSize, smoothed over time, in decibels, scaled to bytes.
 type analyser struct {
 	window [fftSize]float64
@@ -48,7 +48,7 @@ func (a *analyser) hear(samples *[fftSize]float32) {
 	for k := range a.smooth {
 		a.smooth[k] = 0.8*a.smooth[k] + 0.2*cmplx.Abs(a.fft[k])/fftSize
 		db := 20 * math.Log10(a.smooth[k]) // -Inf for silence, which clamps to 0
-		a.bins[k] = uint8(math.Min(255, math.Max(0, math.Floor(255/70.0*(db+100)))))
+		a.bins[k] = uint8(math.Min(255, math.Max(0, math.Floor(255/90.0*(db+100)))))
 	}
 }
 
@@ -78,7 +78,8 @@ func fft(x []complex128) {
 	}
 }
 
-// bands are the page's bands: levels from 0 to 1 in n bands, spaced logarithmically from bin 2.
+// bands are the page's bands: levels in n bands, spaced logarithmically from bin 2, where 1 is
+// -30 dB and loud bass goes on to 9/7.
 func bands(bins []uint8, n int) []float64 {
 	levels := make([]float64, n)
 	low, high := 2.0, float64(len(bins))*0.75
@@ -89,7 +90,7 @@ func bands(bins []uint8, n int) []float64 {
 		for i := from; i < to; i++ {
 			peak = max(peak, bins[i])
 		}
-		levels[b] = float64(peak) / 255
+		levels[b] = float64(peak) / 255 * 9 / 7
 		from = to
 	}
 	return levels
@@ -98,6 +99,11 @@ func bands(bins []uint8, n int) []float64 {
 // punch stretches the part of the range where music moves, as the page does.
 func punch(level float64) float64 {
 	return math.Min(1, math.Max(0, (level-0.3)/0.6))
+}
+
+// deep is the deepest band's own range, as the page has it.
+func deep(level float64) float64 {
+	return math.Min(1, math.Max(0, (level-0.7)/0.45))
 }
 
 // motion is how far a sky has moved, and each band's recent average, as the page keeps them.
@@ -123,19 +129,30 @@ func (m *motion) step(s sky, bins []uint8, dt float64) [cosmosRows][cosmosCols]b
 	return m.advance(s, bins, dt).sky(s)
 }
 
-// advance moves the sky on by dt seconds with the analyser's bins: step without the drawing, which
-// each moment can do on its own.
-func (m *motion) advance(s sky, bins []uint8, dt float64) pose {
+// levels are each band's level with a kick when it jumps above its recent average, as the page's
+// hearBeats has them, from one 50 ms frame's bins.
+func (m *motion) levels(bins []uint8) [8]float64 {
 	var l [8]float64
 	for b, level := range bands(bins, 8) {
 		beat := math.Max(0, level-m.calm[b]) * 2.5
 		m.calm[b] += (level - m.calm[b]) * 0.15
-		l[b] = math.Min(1, punch(level)+beat)
+		stretch := punch
+		if b == 0 {
+			stretch = deep
+		}
+		l[b] = math.Min(1, stretch(level)+beat)
 	}
-	bass, mid, high := math.Max(l[0], l[1]), (l[3]+l[4])/2, l[5]
+	return l
+}
+
+// advance moves the sky on by dt seconds with the analyser's bins: step without the drawing, which
+// each moment can do on its own.
+func (m *motion) advance(s sky, bins []uint8, dt float64) pose {
+	l := m.levels(bins)
+	bass, mid, high := l[0], (l[3]+l[4])/2, l[5]
 	m.clock += dt
 	m.spin += dt * (0.2 + 1.5*bass)
-	m.churn += dt * (0.2 + 1.6*mid)
+	m.churn += dt * (0.4 + 1.2*mid)
 	m.sweep += dt * s.pulsar.speed * (0.6 + 0.8*high)
 	m.orbit += dt * (0.25 + 0.35*high)
 	return pose{l, m.spin, m.churn, m.sweep, m.orbit, m.clock}

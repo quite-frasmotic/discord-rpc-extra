@@ -458,10 +458,10 @@ func newSky(key string) sky {
 // cosmos draws one moment of a sky, as cosmos in pages.go does: l holds the eight bands' levels
 // (after its beat kicks), and spin, churn, sweep, orbit and clock how far the motion has got.
 func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosmosRows][cosmosCols]byte {
-	bass, low, mid, high := math.Max(l[0], l[1]), l[2], (l[3]+l[4])/2, l[5]
+	bass, mid, high := l[0], (l[3]+l[4])/2, l[5]
 	G, N, P := &s.galaxy, &s.nebula, &s.pulsar
-	radius, wind := G.size*(0.65+0.7*bass), G.wind+3.5*low
-	cloud := N.size * (0.6 + 0.8*mid)
+	radius, wind := G.size*(0.85+0.5*bass), G.wind+1.5+2*bass
+	cloud := N.size * (0.8 + 0.5*mid)
 	ci, ct, st := math.Sqrt(1-P.flat*P.flat), math.Cos(P.tilt), math.Sin(P.tilt)
 	along := math.Cos(P.cone)*ci - math.Sin(P.cone)*math.Sin(sweep)*P.flat
 	across := math.Sin(P.cone) * math.Cos(sweep)
@@ -478,13 +478,13 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 			u, v := gx*G.cos+gy*G.sin, (gy*G.cos-gx*G.sin)/G.flat
 			r := math.Hypot(u, v) / radius
 			arm := math.Pow(0.5+0.5*math.Cos(float64(G.arms)*math.Atan2(v, u)-G.turn*(wind*math.Log(r+0.1)+spin)), 2)
-			light := (1.3*math.Exp(-r*r*12) + 1.5*math.Exp(-2.4*r)*arm) * (0.4 + 0.8*bass)
+			light := (1.3*math.Exp(-r*r*12) + 1.5*math.Exp(-2.4*r)*arm) * (0.7 + 0.5*bass)
 
 			dx, dy := X-N.x, Y-N.y
 			nx, ny := (dx*N.cos+dy*N.sin)/cloud, (dy*N.cos-dx*N.sin)/(cloud*N.stretch)
 			swirl := math.Sin(nx*2.6*N.f[0]+ny*1.3+churn+N.phase)*math.Cos(ny*3.1*N.f[1]-nx*0.9-0.6*churn) +
 				0.6*math.Sin((nx-ny)*4.2*N.f[2]+1.4*churn)
-			light += math.Exp(-0.8*(nx*nx+ny*ny)) * math.Max(0, 0.2+0.45*swirl) * (0.35 + 0.9*mid)
+			light += math.Exp(-0.8*(nx*nx+ny*ny)) * math.Max(0, 0.2+0.45*swirl) * (0.55 + 0.65*mid)
 
 			px, py := X-P.x, Y-P.y
 			d := math.Hypot(px, py)

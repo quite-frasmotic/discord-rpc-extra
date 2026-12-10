@@ -55,6 +55,7 @@ newSky(` + "`" + id + "`" + `);
 console.log(JSON.stringify(` + string(data) + `.map(b => {
   bins = Uint8Array.from(b);
   clock += ` + fmt.Sprint(dt) + `;
+  hearBeats();
   return cosmos(` + fmt.Sprint(dt) + `).map(row => row.join("")).join("\n");
 })));`)
 	out, err := cmd.Output()

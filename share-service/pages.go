@@ -189,6 +189,7 @@ function startVisualiser() {
     if (analyser || context.state !== "running") return;
     analyser = context.createAnalyser();
     analyser.fftSize = 2048;
+    analyser.maxDecibels = -10; // past the usual -30, so loud bass is not cut off
     bins = new Uint8Array(analyser.frequencyBinCount);
     const source = context.createMediaElementSource(audio);
     gain = context.createGain();
@@ -201,8 +202,21 @@ function startVisualiser() {
   connect();
 }
 
-// Levels from 0 to 1 in n bands, spaced logarithmically from about 40 Hz so the bass does not
-// take up the whole width. All zero while nothing plays.
+// The analyser is read every 50 ms, however often the visualiser is drawn, so that its smoothing
+// and the beats keep the same pace. A little less, so the steady redraws' timer never skips one.
+const HEARING = 45; // ms
+let heardAt = -Infinity;
+
+function hear(now) {
+  if (live && now - heardAt < HEARING) return;
+  heardAt = now;
+  if (live) analyser.getByteFrequencyData(bins);
+  hearBeats();
+}
+
+// Levels in n bands, spaced logarithmically from about 40 Hz so the bass does not take up the
+// whole width. 1 is -30 dB, where the analyser's range usually ends; loud bass goes on to 9/7, at
+// -10 dB. All zero while nothing plays.
 function bands(n) {
   const levels = new Array(n).fill(0);
   if (!live) return levels;
@@ -212,7 +226,7 @@ function bands(n) {
     const to = Math.max(from + 1, Math.round(low * Math.pow(high / low, (b + 1) / n)));
     let peak = 0;
     for (let i = from; i < to; i++) peak = Math.max(peak, bins[i]);
-    levels[b] = peak / 255;
+    levels[b] = peak / 255 * 9 / 7;
     from = to;
   }
   return levels;
@@ -264,13 +278,26 @@ function tunnel(dt) {
 }
 
 // Cosmos: a grid of points of different sizes forming a galaxy, a nebula, a pulsar and stars.
-// The galaxy grows with the bass and winds its arms tighter with the low mids, the nebula swells
+// The galaxy grows, brightens and winds its arms tighter with the deepest bass, the nebula swells
 // and churns with the mids, and the stars twinkle with the treble. The pulsar's accretion disk
 // turns slowly, while its beams sweep around its axis and grow longer and brighter with the upper
 // mids, where most of a voice is. Every song gets its own sky.
 const POINTS = " .:+*oO@";
 let spin = 0, churn = 0, sweep = 0, orbit = 0, sky = null;
-const calm = new Array(8).fill(0); // each band's recent average, to pick out beats
+const calm = new Array(8).fill(0);  // each band's recent average, to pick out beats
+const beats = new Array(8).fill(0); // each band's level with its kick, as the cosmos moves to them
+// The deepest band is loud in most music, so it has a range of its own, from -51 to -19.5 dB.
+const deep = level => Math.min(1, Math.max(0, (level - 0.7) / 0.45));
+
+// hearBeats works out each band's level, plus a kick when it jumps above its recent average, so
+// beats stand out. It runs with every reading of the analyser, every 50 ms.
+function hearBeats() {
+  bands(8).forEach((level, b) => {
+    const beat = Math.max(0, level - calm[b]) * 2.5;
+    if (live) calm[b] += (level - calm[b]) * 0.15;
+    beats[b] = Math.min(1, (b ? punch : deep)(level) + beat);
+  });
+}
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 // newSky lays out the cosmos from a song ID, so the same song always gets the same sky.
@@ -311,20 +338,14 @@ function newSky(key) {
 newSky("");
 
 function cosmos(dt) {
-  // Each band's level, plus a kick when it jumps above its recent average, so beats stand out.
-  const l = bands(8).map((level, b) => {
-    const beat = Math.max(0, level - calm[b]) * 2.5;
-    if (live) calm[b] += (level - calm[b]) * 0.15;
-    return Math.min(1, punch(level) + beat);
-  });
-  const bass = Math.max(l[0], l[1]), low = l[2], mid = (l[3] + l[4]) / 2, high = l[5];
+  const bass = beats[0], mid = (beats[3] + beats[4]) / 2, high = beats[5];
   const { galaxy: G, nebula: N, pulsar: P } = sky;
   spin += dt * (0.2 + 1.5 * bass);
-  churn += dt * (0.2 + 1.6 * mid);
+  churn += dt * (0.4 + 1.2 * mid);
   sweep += dt * P.speed * (0.6 + 0.8 * high);
   orbit += dt * (0.25 + 0.35 * high);
-  const radius = G.size * (0.65 + 0.7 * bass), wind = G.wind + 3.5 * low;
-  const cloud = N.size * (0.6 + 0.8 * mid);
+  const radius = G.size * (0.85 + 0.5 * bass), wind = G.wind + 1.5 + 2 * bass;
+  const cloud = N.size * (0.8 + 0.5 * mid);
   // Where the pulsar's beam points on the screen: (bx, by), reach em long. Once a turn it swings
   // nearest to us, and the star flashes.
   const ci = Math.sqrt(1 - P.flat * P.flat), ct = Math.cos(P.tilt), st = Math.sin(P.tilt);
@@ -343,13 +364,13 @@ function cosmos(dt) {
       const u = gx * G.cos + gy * G.sin, v = (gy * G.cos - gx * G.sin) / G.flat;
       const r = Math.hypot(u, v) / radius;
       const arm = Math.pow(0.5 + 0.5 * Math.cos(G.arms * Math.atan2(v, u) - G.turn * (wind * Math.log(r + 0.1) + spin)), 2);
-      let light = (1.3 * Math.exp(-r * r * 12) + 1.5 * Math.exp(-2.4 * r) * arm) * (0.4 + 0.8 * bass);
+      let light = (1.3 * Math.exp(-r * r * 12) + 1.5 * Math.exp(-2.4 * r) * arm) * (0.7 + 0.5 * bass);
       // Nebula: a wispy cloud with gaps, which keeps changing shape.
       const dx = X - N.x, dy = Y - N.y;
       const nx = (dx * N.cos + dy * N.sin) / cloud, ny = (dy * N.cos - dx * N.sin) / (cloud * N.stretch);
       const swirl = Math.sin(nx * 2.6 * N.f[0] + ny * 1.3 + churn + N.phase) * Math.cos(ny * 3.1 * N.f[1] - nx * 0.9 - 0.6 * churn)
         + 0.6 * Math.sin((nx - ny) * 4.2 * N.f[2] + 1.4 * churn);
-      light += Math.exp(-0.8 * (nx * nx + ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.35 + 0.9 * mid);
+      light += Math.exp(-0.8 * (nx * nx + ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.55 + 0.65 * mid);
       // Pulsar: a star in a soft glow, its accretion disk, and a beam out of each pole.
       const px = X - P.x, py = Y - P.y, d = Math.hypot(px, py);
       light += 1.4 * Math.exp(-6 * d * d) + 0.25 * Math.exp(-0.8 * d * d) * (0.5 + 0.5 * high + flash);
@@ -375,7 +396,7 @@ function cosmos(dt) {
   for (const star of sky.stars) {
     const x = (COLS - 1) / 2 + (star.x - (BASE_COLS - 1) / 2) / cell, y = (ROWS - 1) / 2 + (star.y - (BASE_ROWS - 1) / 2) / cell;
     if (grid[y][x] !== " ") continue;
-    const glow = star.size * (0.25 + 1.4 * l[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
+    const glow = star.size * (0.25 + 1.4 * beats[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
     grid[y][x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
   }
   return grid;
@@ -638,7 +659,7 @@ function draw() {
   const elapsed = Math.min(0.1, (now - lastDraw) / 1000);
   lastDraw = now;
   live = !!analyser && !audio.paused;
-  if (live) analyser.getByteFrequencyData(bins);
+  hear(now);
   // Motion only while playing, and not for visitors who prefer less of it.
   const dt = live && !still ? elapsed : 0;
   clock += dt;

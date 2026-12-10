@@ -38,14 +38,12 @@ func pageCosmos(t *testing.T, poses []cosmosPose) []string {
 	cmd := exec.Command(node)
 	cmd.Stdin = strings.NewReader(`"use strict";
 const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1;
-let clock = 0, live = false, levels = [];
-const bands = () => levels, punch = level => level;
+let clock = 0;
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
 ` + pageScript[from:to] + `
-calm.fill(1); // no beat kicks: cosmos uses the levels as they are
 console.log(JSON.stringify(` + string(data) + `.map(p => {
   newSky(p.ID);
-  levels = p.Levels;
+  beats.splice(0, 8, ...p.Levels);
   [spin, churn, sweep, orbit, clock] = [p.Spin, p.Churn, p.Sweep, p.Orbit, p.Clock];
   return cosmos(0).map(row => row.join("")).join("\n");
 })));`)
