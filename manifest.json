@@ -34,7 +34,7 @@
       "reason": "To get track artwork URLs for rich presence display"
     },
     "subsonicapi": {
-      "reason": "To fetch track artwork data for image hosting upload"
+      "reason": "To fetch track artwork data for image hosting upload, and file details and playlists for the activity name"
     }
   },
   "config": {
@@ -65,7 +65,7 @@
         "activitynametemplate": {
           "type": "string",
           "title": "Custom Activity Name Template",
-          "description": "Template for the activity name. Available placeholders: {track}, {artist}, {artists}, {album}",
+          "description": "Template for the activity name. Available placeholders: {track}, {artist}, {artists}, {album}, {spec} (e.g. flac/96khz/1000kbps), {playlist} (the playlist it is likely played from, or blank)",
           "default": "{artist} - {track}"
         },
         "memberlist": {

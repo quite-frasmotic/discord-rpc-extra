@@ -53,6 +53,8 @@ let seekedAt = 0;
 let blocked = false;
 let over = false;     // the link expired
 let stopped = false;  // the visitor pressed Pause
+let goneAt = 0;       // when the host's player stopped reporting the song, while it lingers
+const LINGER = 4000;  // ms
 // A song the host started less than START seconds ago is played from its start, lag seconds behind
 // the host, rather than cut to catch up: by the time the page hears of it and loads it, the host is
 // a few seconds in. fromTop holds until it plays, as loading adds to the lag.
@@ -204,6 +206,17 @@ function show(next) {
   sync();
 }
 
+// lingers keeps a song on the page for a while after the host's player stops reporting it, as the
+// next song usually follows: its title and artist stay, and what is left of it plays on.
+function lingers(next) {
+  if (next || !song) {
+    goneAt = 0;
+    return false;
+  }
+  goneAt = goneAt || performance.now();
+  return performance.now() - goneAt < LINGER;
+}
+
 function linkExpired() {
   show(null);
   over = true;
@@ -221,7 +234,7 @@ async function poll() {
     setNotify(!!state.notify);
     const next = state.song;
     if (next && !next.paused) next.positionMs += (performance.now() - started) / 2 * next.playbackRate;
-    show(next);
+    if (!lingers(next)) show(next);
   } catch (e) {
     setState("Connection lost, retrying", true);
   }

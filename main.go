@@ -222,7 +222,7 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 
 	act := activity{
 		Application:       clientID,
-		Name:              resolveActivityName(input.Track),
+		Name:              resolveActivityName(input.Username, input.Track),
 		Type:              2,
 		Details:           input.Track.Title,
 		DetailsURL:        spotifyURL,
@@ -275,7 +275,7 @@ func connectUser(username string) (clientID, token string, err error) {
 	return clientID, token, nil
 }
 
-func resolveActivityName(track scrobbler.TrackInfo) string {
+func resolveActivityName(user string, track scrobbler.TrackInfo) string {
 	activityNameOption, _ := pdk.GetConfig(activityNameKey)
 	switch activityNameOption {
 	case activityNameTrack:
@@ -301,7 +301,7 @@ func resolveActivityName(track scrobbler.TrackInfo) string {
 				"{artists}", artists,
 				"{album}", track.Album,
 			)
-			return r.Replace(template)
+			return lookUpPlaceholders(r.Replace(template), user, track.ID)
 		}
 	}
 	return "Navidrome"

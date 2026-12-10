@@ -80,11 +80,13 @@ body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; backgrou
 /* The title may use the whole width of the window; on phones that is the page width anyway. */
 h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; width: calc(100vw - 2rem); margin: 0 0 0 calc(50% - 50vw + 1rem); overflow-wrap: anywhere; }
 h1, #artist, .state { text-align: center; }
+#artist:empty::before { content: "\200b"; } /* keeps its line while there is no artist */
 .state { color: var(--accent); font-weight: 600; }
 .state.bad { color: var(--bad); }
 .state, button, .button { text-transform: lowercase; }
-.visualiser { display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 0; }
-#vis { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; cursor: pointer; transition: font-size 1.5s ease; }
+.visualiser { position: relative; display: flex; justify-content: center; align-items: center; gap: .25rem; margin: 2rem 0 0; }
+#vis, #ghost { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; font-size: min(17.5px, 2.6vw); line-height: 1.1; margin: 0; }
+#vis { cursor: pointer; transition: font-size 1.5s ease, opacity .9s ease; }
 /* Twice the cells each way, at the same size. They are a line short, so half a line goes on each side. */
 #vis.fine { font-size: min(8.75px, 1.3vw); margin: .55em 0; }
 #vis.snap { transition: none; }
@@ -279,11 +281,12 @@ function tunnel(dt) {
 
 // Cosmos: a grid of points of different sizes forming a galaxy, a nebula, a pulsar and stars.
 // The galaxy grows, brightens and winds its arms tighter with the deepest bass, the nebula swells
-// and churns with the mids, and the stars twinkle with the treble. The pulsar's accretion disk
-// turns slowly, while its beams sweep around its axis and grow longer and brighter with the upper
-// mids, where most of a voice is. Every song gets its own sky.
+// and churns with the mids, and the stars twinkle with the treble. The sparkle star (or the pulsar)
+// is below the cosmos. Every song gets its own sky.
 const POINTS = " .:+*oO@";
 let spin = 0, churn = 0, sweep = 0, orbit = 0, sky = null;
+let debris = null; // what the sparkle star has thrown out: { motes, filaments, born, dust, was },
+                   // where was holds the last reading's kicks
 const calm = new Array(8).fill(0);  // each band's recent average, to pick out beats
 const beats = new Array(8).fill(0); // each band's level with its kick, as the cosmos moves to them
 // The deepest band is loud in most music, so it has a range of its own, from -51 to -19.5 dB.
@@ -292,11 +295,13 @@ const deep = level => Math.min(1, Math.max(0, (level - 0.7) / 0.45));
 // hearBeats works out each band's level, plus a kick when it jumps above its recent average, so
 // beats stand out. It runs with every reading of the analyser, every 50 ms.
 function hearBeats() {
-  bands(8).forEach((level, b) => {
+  const kicks = bands(8).map((level, b) => {
     const beat = Math.max(0, level - calm[b]) * 2.5;
     if (live) calm[b] += (level - calm[b]) * 0.15;
     beats[b] = Math.min(1, (b ? punch : deep)(level) + beat);
+    return beat;
   });
+  if (!still) throwDebris(kicks); // it would only pile up, as nothing moves
 }
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -334,6 +339,8 @@ function newSky(key) {
   sky.stars = Array.from({ length: 28 + Math.floor(random() * 16) }, (_, i) => ({
     x: Math.floor(random() * BASE_COLS), y: Math.floor(random() * BASE_ROWS), size: between(0.3, 1), band: 5 + i % 3, phase: random() * 7,
   }));
+  sky.sparkle = { x: sky.pulsar.x, y: sky.pulsar.y, reach: between(3.6, 5), tilt: between(-0.25, 0.25), seed: random() * 100 };
+  debris = { motes: [], filaments: [], born: 0, dust: 0, was: [0, 0] };
 }
 newSky("");
 
@@ -344,16 +351,10 @@ function cosmos(dt) {
   churn += dt * (0.4 + 1.2 * mid);
   sweep += dt * P.speed * (0.6 + 0.8 * high);
   orbit += dt * (0.25 + 0.35 * high);
+  driftDebris(dt);
   const radius = G.size * (0.85 + 0.5 * bass), wind = G.wind + 1.5 + 2 * bass;
   const cloud = N.size * (0.8 + 0.5 * mid);
-  // Where the pulsar's beam points on the screen: (bx, by), reach em long. Once a turn it swings
-  // nearest to us, and the star flashes.
-  const ci = Math.sqrt(1 - P.flat * P.flat), ct = Math.cos(P.tilt), st = Math.sin(P.tilt);
-  const along = Math.cos(P.cone) * ci - Math.sin(P.cone) * Math.sin(sweep) * P.flat, across = Math.sin(P.cone) * Math.cos(sweep);
-  const seen = Math.hypot(along, across);
-  const bx = (along * st + across * ct) / seen, by = (across * st - along * ct) / seen;
-  const reach = P.beam * (0.5 + 0.8 * high) * seen, shine = 0.35 + 0.95 * high;
-  const flash = Math.pow(Math.max(0, Math.sin(sweep)), 8) * (0.3 + 0.7 * high);
+  const star = PULSAR ? pulsar(P, high) : sparkle(sky.sparkle, high);
   const grid = blank();
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
@@ -371,24 +372,7 @@ function cosmos(dt) {
       const swirl = Math.sin(nx * 2.6 * N.f[0] + ny * 1.3 + churn + N.phase) * Math.cos(ny * 3.1 * N.f[1] - nx * 0.9 - 0.6 * churn)
         + 0.6 * Math.sin((nx - ny) * 4.2 * N.f[2] + 1.4 * churn);
       light += Math.exp(-0.8 * (nx * nx + ny * ny)) * Math.max(0, 0.2 + 0.45 * swirl) * (0.55 + 0.65 * mid);
-      // Pulsar: a star in a soft glow, its accretion disk, and a beam out of each pole.
-      const px = X - P.x, py = Y - P.y, d = Math.hypot(px, py);
-      light += 1.4 * Math.exp(-6 * d * d) + 0.25 * Math.exp(-0.8 * d * d) * (0.5 + 0.5 * high + flash);
-      // The disk, in its own plane: brightest near its inner edge, with clumps going round, and
-      // brighter on the side coming towards us.
-      const du = px * ct + py * st, dv = (py * ct - px * st) / P.flat;
-      const rho = Math.hypot(du, dv) / P.disk;
-      if (rho > 0.25 && rho < 1) {
-        const around = Math.atan2(dv, du);
-        const band = 1.3 * Math.min(1, (rho - 0.25) / 0.15) * Math.pow(1 - rho, 0.6);
-        const clumps = 1 + 0.5 * Math.cos(P.clumps * around - P.turn * (P.clumps * orbit - 2.5 * Math.log(rho)));
-        light += band * clumps * (1 + 0.3 * P.turn * Math.cos(around)) * (0.45 + 0.3 * high);
-      }
-      const out = Math.abs(px * bx + py * by), off = Math.abs(px * by - py * bx);
-      if (out < reach) {
-        const width = P.width * (1 + 0.2 * out);
-        light += Math.exp(-Math.pow(off / width, 2)) * Math.pow(1 - out / reach, 0.6) * shine * (1 + flash);
-      }
+      light += star(X, Y);
       light += (grain(x, y) - 0.5) * 0.1;
       grid[y][x] = POINTS[Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))))];
     }
@@ -399,12 +383,140 @@ function cosmos(dt) {
     const glow = star.size * (0.25 + 1.4 * beats[star.band]) * (0.85 + 0.15 * Math.sin(clock * 2 + star.phase));
     grid[y][x] = glow > 0.75 ? "*" : glow > 0.45 ? "+" : ".";
   }
+  if (!PULSAR) plotDebris(grid, sky.sparkle, high);
   return grid;
+}
+
+// The pulsar, put away for now (PULSAR): a star in a soft glow, its accretion disk, and a beam out
+// of each pole. pulsar gives the light it shines on a point (X, Y), in em.
+const PULSAR = false;
+
+function pulsar(P, high) {
+  // Where the beam points on the screen: (bx, by), reach em long. Once a turn it swings nearest to
+  // us, and the star flashes.
+  const ci = Math.sqrt(1 - P.flat * P.flat), ct = Math.cos(P.tilt), st = Math.sin(P.tilt);
+  const along = Math.cos(P.cone) * ci - Math.sin(P.cone) * Math.sin(sweep) * P.flat, across = Math.sin(P.cone) * Math.cos(sweep);
+  const seen = Math.hypot(along, across);
+  const bx = (along * st + across * ct) / seen, by = (across * st - along * ct) / seen;
+  const reach = P.beam * (0.5 + 0.8 * high) * seen, shine = 0.35 + 0.95 * high;
+  const flash = Math.pow(Math.max(0, Math.sin(sweep)), 8) * (0.3 + 0.7 * high);
+  return (X, Y) => {
+    const px = X - P.x, py = Y - P.y, d = Math.hypot(px, py);
+    let light = 1.4 * Math.exp(-6 * d * d) + 0.25 * Math.exp(-0.8 * d * d) * (0.5 + 0.5 * high + flash);
+    // The disk, in its own plane: brightest near its inner edge, with clumps going round, and
+    // brighter on the side coming towards us.
+    const du = px * ct + py * st, dv = (py * ct - px * st) / P.flat;
+    const rho = Math.hypot(du, dv) / P.disk;
+    if (rho > 0.25 && rho < 1) {
+      const around = Math.atan2(dv, du);
+      const band = 1.3 * Math.min(1, (rho - 0.25) / 0.15) * Math.pow(1 - rho, 0.6);
+      const clumps = 1 + 0.5 * Math.cos(P.clumps * around - P.turn * (P.clumps * orbit - 2.5 * Math.log(rho)));
+      light += band * clumps * (1 + 0.3 * P.turn * Math.cos(around)) * (0.45 + 0.3 * high);
+    }
+    const out = Math.abs(px * bx + py * by), off = Math.abs(px * by - py * bx);
+    if (out < reach) {
+      const width = P.width * (1 + 0.2 * out);
+      light += Math.exp(-Math.pow(off / width, 2)) * Math.pow(1 - out / reach, 0.6) * shine * (1 + flash);
+    }
+    return light;
+  };
+}
+
+// The sparkle star, in the pulsar's place: a bright core with four long points and four short ones
+// between them, growing and shrinking with the upper mids. Hits in the low mids, like a snare's,
+// throw out filaments that loop up from it and drift away; hits in the treble throw out sparks;
+// and the treble's hiss leaves a trail of stardust.
+const sparkleSize = (S, high) => (0.55 + 0.75 * high) * (1 + 0.06 * Math.sin(clock * 2.3 + S.seed));
+const ray = (along, across, length, width) => along < length ? Math.exp(-Math.pow(across / width, 2)) * Math.pow(1 - along / length, 1.3) : 0;
+
+function sparkle(S, high) {
+  const k = sparkleSize(S, high), reach = S.reach * k, shine = 0.6 + 0.6 * high;
+  const c = Math.cos(S.tilt), s = Math.sin(S.tilt), half = Math.sqrt(0.5);
+  return (X, Y) => {
+    const px = X - S.x, py = Y - S.y, d = Math.hypot(px, py);
+    const u = Math.abs(px * c + py * s), v = Math.abs(py * c - px * s);
+    const p = Math.abs((px * c + py * s + py * c - px * s) * half), q = Math.abs((py * c - px * s - px * c - py * s) * half);
+    const core = 1.5 * Math.exp(-Math.pow(d / (0.25 * k), 2)) + 0.25 * Math.exp(-Math.pow(d / (0.9 * k), 2));
+    const points = ray(u, v, reach, 0.4) + ray(v, u, reach, 0.3) + 0.6 * (ray(p, q, reach * 0.4, 0.22) + ray(q, p, reach * 0.4, 0.22));
+    return core + points * shine;
+  };
+}
+
+// The debris starts from the star's middle, and each piece's random numbers come from how many
+// came before it, so a song's video throws out the same as its page.
+const FLARE = 0.18, RING = 0.22, MOTES = 80;
+const chance = (S, i) => grain(debris.born + 0.5, S.seed + i);
+
+// throwDebris throws out what a reading's kicks call for, as they rise past FLARE and RING.
+function throwDebris(kicks) {
+  const S = sky.sparkle, d = debris, flare = kicks[2], ring = Math.max(kicks[6], kicks[7]);
+  if (flare > FLARE && d.was[0] <= FLARE && d.filaments.length < 4) d.filaments.push(filament(S));
+  if (ring > RING && d.was[1] <= RING) for (let n = 3 + Math.floor(4 * chance(S, 9)); n > 0; n--) d.motes.push(mote(S, false));
+  for (d.dust += 0.3 * beats[7]; d.dust >= 1; d.dust--) d.motes.push(mote(S, true));
+  if (d.motes.length > MOTES) d.motes.splice(0, d.motes.length - MOTES);
+  d.was = [flare, ring];
+}
+
+function filament(S) {
+  const f = { angle: 2 * Math.PI * chance(S, 0), spread: 0.35 + 0.35 * chance(S, 1), height: 1.6 + 1.8 * chance(S, 2),
+    curl: 2 * chance(S, 3) - 1, age: 0, life: 1.8 + 1.2 * chance(S, 4) };
+  debris.born++;
+  return f;
+}
+
+// A mote is a spark, quick and bright, or a speck of dust, slow and faint.
+function mote(S, dust) {
+  const a = 2 * Math.PI * chance(S, 0), speed = dust ? 0.4 + 0.8 * chance(S, 1) : 2.5 + 4 * chance(S, 1);
+  const m = { x: 0.4 * Math.cos(a), y: 0.4 * Math.sin(a), vx: speed * Math.cos(a), vy: speed * Math.sin(a),
+    age: 0, life: dust ? 2.5 + 1.5 * chance(S, 2) : 0.9 + 0.9 * chance(S, 2), phase: 6.3 * chance(S, 3), dust };
+  debris.born++;
+  return m;
+}
+
+function driftDebris(dt) {
+  if (!dt) return;
+  for (const m of debris.motes) {
+    const drag = Math.exp(-(m.dust ? 0.3 : 1.5) * dt);
+    m.age += dt;
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    m.vx *= drag;
+    m.vy *= drag;
+  }
+  for (const f of debris.filaments) f.age += dt;
+  debris.motes = debris.motes.filter(m => m.age < m.life);
+  debris.filaments = debris.filaments.filter(f => f.age < f.life);
+}
+
+// plotDebris draws the debris over the grid, where it outshines what is there. A filament arches
+// up from the star over its first third, then lets go and drifts off, fading.
+function plotDebris(grid, S, high) {
+  const plot = (x, y, light) => {
+    const col = Math.round((S.x + x) / (0.6 * cell) + (COLS - 1) / 2), row = Math.round((S.y + y) / (1.1 * cell) + (ROWS - 1) / 2);
+    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
+    const k = Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))));
+    if (k > POINTS.indexOf(grid[row][col])) grid[row][col] = POINTS[k];
+  };
+  const base = 0.45 * sparkleSize(S, high);
+  for (const f of debris.filaments) {
+    const t = f.age / f.life, up = 1 - Math.pow(1 - Math.min(1, t / 0.35), 2), away = 3 * Math.max(0, t - 0.35);
+    const fade = t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65;
+    for (let i = 0; i <= 36; i++) {
+      const s = i / 36, arch = Math.sin(Math.PI * s);
+      const a = f.angle + f.spread * (2 * s - 1) + 0.35 * f.curl * arch * up, r = base + f.height * arch * up + away;
+      plot(r * Math.cos(a), r * Math.sin(a), 0.58 * fade * (0.7 + 0.3 * Math.sin(9 * s + 7 * f.age)));
+    }
+  }
+  for (const m of debris.motes) {
+    const fade = 1 - m.age / m.life;
+    plot(m.x, m.y, m.dust ? 0.3 * fade * (0.7 + 0.3 * Math.sin(5 * m.age + m.phase)) : 0.62 * fade * (0.55 + 0.45 * Math.sin(18 * m.age + m.phase)));
+  }
 }
 
 const STYLES = { bars, tunnel, cosmos };
 const NAMES = Object.keys(STYLES);
 let style = NAMES.indexOf("cosmos"); // the default, until the visitor picks another
+let drawn = null; // the grid on the screen
 try {
   const saved = NAMES.indexOf(localStorage.getItem("visualiser"));
   if (saved >= 0) style = saved;
@@ -534,7 +646,7 @@ function universe(grid) {
 
 // How far the big bang's wave has got, s of the way out (0 to 1), in em from the middle. It ends
 // past the corners.
-const waveFront = s => (Math.hypot((BASE_COLS - 1) / 2 * 0.6, (BASE_ROWS - 1) / 2 * 1.1) + 1) * (1 - Math.pow(1 - s, 2));
+const waveFront = s => (Math.hypot((COLS - 1) / 2 * 0.6 * cell, (ROWS - 1) / 2 * 1.1 * cell) + 1) * (1 - Math.pow(1 - s, 2));
 const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6 * cell, (y - (ROWS - 1) / 2) * 1.1 * cell);
 
 // The wave at cell (x, y), when its front is that far out: a band of stars and dust, fading as it
@@ -665,7 +777,8 @@ function draw() {
   clock += dt;
   grow(elapsed);
   hearClimax(elapsed);
-  vis.textContent = render(surge(unveil(universe(STYLES[NAMES[style]](dt)))));
+  drawn = surge(unveil(universe(STYLES[NAMES[style]](dt))));
+  vis.textContent = render(drawn);
   $("progress").textContent = progress();
   // The waves are quick, so they get every frame the screen can show.
   const waving = (birth > 0 && birth < BORN) || (picture && !still) || sinceSurge() < SURGE;

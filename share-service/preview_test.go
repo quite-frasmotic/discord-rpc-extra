@@ -59,7 +59,7 @@ console.log(JSON.stringify(` + string(data) + `.map(p => {
 }
 
 func goCosmos(p cosmosPose) string {
-	grid := cosmos(newSky(p.ID), p.Levels, p.Spin, p.Churn, p.Sweep, p.Orbit, p.Clock)
+	grid := cosmos(newSky(p.ID), pose{l: p.Levels, spin: p.Spin, churn: p.Churn, sweep: p.Sweep, orbit: p.Orbit, clock: p.Clock})
 	rows := make([]string, len(grid))
 	for y := range grid {
 		rows[y] = string(grid[y][:])

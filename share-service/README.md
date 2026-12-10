@@ -24,9 +24,13 @@ original file. The link works for **24 hours**; its footer counts down.
 download and "open in..." buttons, volume, oooo mode, a history of what you heard and an ASCII
 visualiser (cosmos, bars or tunnel: click it for arrows that switch style). On both pages the
 visualiser starts with a big bang when the music does, and collapses when it stops, and the tab icon
-is a white ASCII ring on black that slowly pulses. Oooo mode hides everything but the song's title
-and artist, sharpens the visualiser to twice its resolution and spreads its stars over the page as a
-twinkling field of constellations, which lights up at the music's climaxes; a click anywhere ends it. "Open in..." slides open to links to the song on
+is a white ASCII ring on black that slowly pulses. The cosmos has a galaxy (on the bass), a nebula (on the mids) and a
+four-pointed sparkle star, which grows with the upper mids, throws out looping filaments on hits in
+the low mids and sparks on hits in the treble, and trails stardust with the treble's hiss. (Its
+pulsar is put away for now: `PULSAR` in `pages.go`, `showPulsar` in `sparkle.go`.) Oooo mode hides
+everything but the song's title and artist, crossfades the visualiser to twice its resolution, lets
+the cosmos spill past its edges and spreads its stars over the page as a twinkling field of
+constellations, which lights up at the music's climaxes; a click anywhere ends it. "Open in..." slides open to links to the song on
 YouTube and Spotify (on the listen along page, first its song page, named by `SITE_NAME`): the service finds the Spotify track through ListenBrainz (by MusicBrainz ID, or
 else artist, title and album, as the plugin does) and the YouTube video through song.link, when the
 link is clicked, and searches the site when they do not know the song. The signature covers the user
@@ -36,6 +40,8 @@ and the expiry (24 hours).
   Navidrome, and the service account must have access to the same libraries.
 - A song the host started in the last 8 seconds plays from its start, a few seconds behind them,
   rather than jumping in where they are; the page hears of it up to a few seconds late.
+- When the host's player stops reporting a song, the page keeps it for 4 seconds, as the next song
+  usually follows: its title and artist stay, and what is left of it plays on.
 - Audio is the original file (`format=raw`), relayed through this service, so each listener costs
   that bandwidth twice (Navidrome to service, service to listener). If a browser cannot decode the
   file, it asks for FLAC, then 320 kbps MP3 (Navidrome may substitute its default format if one is not configured); transcoding needs ffmpeg on the Navidrome host.

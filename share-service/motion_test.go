@@ -48,7 +48,7 @@ func TestMotionMatchesPage(t *testing.T) {
 	cmd := exec.Command(node)
 	cmd.Stdin = strings.NewReader(`"use strict";
 const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1;
-let clock = 0, live = true, bins = [];
+let clock = 0, live = true, still = false, bins = [];
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
 ` + pageScript[from:to] + pageScript[cFrom:cTo] + `
 newSky(` + "`" + id + "`" + `);

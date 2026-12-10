@@ -110,17 +110,20 @@ func deep(level float64) float64 {
 type motion struct {
 	calm                             [8]float64
 	spin, churn, sweep, orbit, clock float64
+	debris                           debris
 }
 
-// pose is one moment of a sky: its bands' levels and how far its motion has got.
+// pose is one moment of a sky: its bands' levels, how far its motion has got, and the sparkle
+// star's debris.
 type pose struct {
 	l                                [8]float64
 	spin, churn, sweep, orbit, clock float64
+	debris                           debris
 }
 
 // sky draws the moment, as the page's cosmos does.
 func (p pose) sky(s sky) [cosmosRows][cosmosCols]byte {
-	return cosmos(s, p.l, p.spin, p.churn, p.sweep, p.orbit, p.clock)
+	return cosmos(s, p)
 }
 
 // step moves the sky on by dt seconds with the analyser's bins, and draws it, as the page's
@@ -129,33 +132,34 @@ func (m *motion) step(s sky, bins []uint8, dt float64) [cosmosRows][cosmosCols]b
 	return m.advance(s, bins, dt).sky(s)
 }
 
-// levels are each band's level with a kick when it jumps above its recent average, as the page's
-// hearBeats has them, from one 50 ms frame's bins.
-func (m *motion) levels(bins []uint8) [8]float64 {
-	var l [8]float64
+// levels are each band's level with a kick when it jumps above its recent average, and the kicks,
+// as the page's hearBeats has them, from one 50 ms frame's bins.
+func (m *motion) levels(bins []uint8) (l, kicks [8]float64) {
 	for b, level := range bands(bins, 8) {
-		beat := math.Max(0, level-m.calm[b]) * 2.5
+		kicks[b] = math.Max(0, level-m.calm[b]) * 2.5
 		m.calm[b] += (level - m.calm[b]) * 0.15
 		stretch := punch
 		if b == 0 {
 			stretch = deep
 		}
-		l[b] = math.Min(1, stretch(level)+beat)
+		l[b] = math.Min(1, stretch(level)+kicks[b])
 	}
-	return l
+	return l, kicks
 }
 
 // advance moves the sky on by dt seconds with the analyser's bins: step without the drawing, which
 // each moment can do on its own.
 func (m *motion) advance(s sky, bins []uint8, dt float64) pose {
-	l := m.levels(bins)
+	l, kicks := m.levels(bins)
+	m.debris.throw(s, kicks, l)
 	bass, mid, high := l[0], (l[3]+l[4])/2, l[5]
 	m.clock += dt
 	m.spin += dt * (0.3 + 1.5*bass)
 	m.churn += dt * (0.4 + 1.2*mid)
 	m.sweep += dt * s.pulsar.speed * (0.6 + 0.8*high)
 	m.orbit += dt * (0.25 + 0.35*high)
-	return pose{l, m.spin, m.churn, m.sweep, m.orbit, m.clock}
+	m.debris.drift(dt)
+	return pose{l, m.spin, m.churn, m.sweep, m.orbit, m.clock, m.debris.snapshot()}
 }
 
 // The big bang, as the page has it: when the music starts, a flash with rays bursts from the middle

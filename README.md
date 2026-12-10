@@ -148,6 +148,12 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC
   - `{artist}` — The track's primary artist name
   - `{artists}` — All track artists joined with ` • ` (e.g., `Borgore • Miley Cyrus`). Falls back to the value of `{artist}` when individual artist metadata is unavailable.
   - `{album}` — The album name
+  - `{spec}` — The file's format, sample rate and bit rate (e.g., `flac/96khz/1000kbps`)
+  - `{playlist}` — The playlist the track is most likely played from. Navidrome does not tell plugins
+    this, so it is worked out from the tracks played just before it (and the saved play queue, for
+    players that keep one): of the user's playlists with the track in, the one with the most of
+    those in too. Blank when none of them is in such a playlist, so usually blank for the first
+    track of a session.
 
 #### Member List Display
 - **What it is**: Which line of the activity Discord shows in the member list, independently of the Activity Name Display

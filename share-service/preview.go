@@ -302,7 +302,7 @@ func previewSky(s sky) [cosmosRows][cosmosCols]byte {
 	var best [cosmosRows][cosmosCols]byte
 	most := -1
 	for step := 0; step <= 8; step++ {
-		grid := cosmos(s, previewLevels, 0, 0, math.Pi*(1+float64(step)/8), 0, 0)
+		grid := cosmos(s, pose{l: previewLevels, sweep: math.Pi * (1 + float64(step)/8)})
 		ink := 0
 		for _, row := range grid {
 			for _, point := range row {
@@ -373,7 +373,8 @@ type sky struct {
 		x, y, disk, flat, tilt, turn, cone, speed, beam, width float64
 		clumps                                                 int
 	}
-	stars []skyStar
+	stars   []skyStar
+	sparkle struct{ x, y, reach, tilt, seed float64 }
 }
 
 type skyStar struct {
@@ -452,23 +453,24 @@ func newSky(key string) sky {
 		st.band = 5 + i%3
 		st.phase = random() * 7
 	}
+	s.sparkle.x, s.sparkle.y = p.x, p.y
+	s.sparkle.reach = between(3.6, 5)
+	s.sparkle.tilt = between(-0.25, 0.25)
+	s.sparkle.seed = random() * 100
 	return s
 }
 
-// cosmos draws one moment of a sky, as cosmos in pages.go does: l holds the eight bands' levels
-// (after its beat kicks), and spin, churn, sweep, orbit and clock how far the motion has got.
-func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosmosRows][cosmosCols]byte {
-	bass, mid, high := l[0], (l[3]+l[4])/2, l[5]
-	G, N, P := &s.galaxy, &s.nebula, &s.pulsar
+// cosmos draws one moment of a sky, as cosmos in pages.go does.
+func cosmos(s sky, p pose) [cosmosRows][cosmosCols]byte {
+	l, spin, churn := p.l, p.spin, p.churn
+	bass, mid := l[0], (l[3]+l[4])/2
+	G, N := &s.galaxy, &s.nebula
 	radius, wind := G.size*(0.85+0.5*bass), G.wind+1.5+2*bass
 	cloud := N.size * (0.8 + 0.5*mid)
-	ci, ct, st := math.Sqrt(1-P.flat*P.flat), math.Cos(P.tilt), math.Sin(P.tilt)
-	along := math.Cos(P.cone)*ci - math.Sin(P.cone)*math.Sin(sweep)*P.flat
-	across := math.Sin(P.cone) * math.Cos(sweep)
-	seen := math.Hypot(along, across)
-	bx, by := (along*st+across*ct)/seen, (across*st-along*ct)/seen
-	reach, shine := P.beam*(0.5+0.8*high)*seen, 0.35+0.95*high
-	flash := math.Pow(math.Max(0, math.Sin(sweep)), 8) * (0.3 + 0.7*high)
+	star := sparkleLight(s, p)
+	if showPulsar {
+		star = pulsarLight(s, p)
+	}
 
 	var grid [cosmosRows][cosmosCols]byte
 	for y := range grid {
@@ -486,21 +488,7 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 				0.6*math.Sin((nx-ny)*4.2*N.f[2]+1.4*churn)
 			light += math.Exp(-0.8*(nx*nx+ny*ny)) * math.Max(0, 0.2+0.45*swirl) * (0.55 + 0.65*mid)
 
-			px, py := X-P.x, Y-P.y
-			d := math.Hypot(px, py)
-			light += 1.4*math.Exp(-6*d*d) + 0.25*math.Exp(-0.8*d*d)*(0.5+0.5*high+flash)
-			du, dv := px*ct+py*st, (py*ct-px*st)/P.flat
-			if rho := math.Hypot(du, dv) / P.disk; rho > 0.25 && rho < 1 {
-				around := math.Atan2(dv, du)
-				band := 1.3 * math.Min(1, (rho-0.25)/0.15) * math.Pow(1-rho, 0.6)
-				clumps := 1 + 0.5*math.Cos(float64(P.clumps)*around-P.turn*(float64(P.clumps)*orbit-2.5*math.Log(rho)))
-				light += band * clumps * (1 + 0.3*P.turn*math.Cos(around)) * (0.45 + 0.3*high)
-			}
-			out, off := math.Abs(px*bx+py*by), math.Abs(px*by-py*bx)
-			if out < reach {
-				width := P.width * (1 + 0.2*out)
-				light += math.Exp(-math.Pow(off/width, 2)) * math.Pow(1-out/reach, 0.6) * shine * (1 + flash)
-			}
+			light += star(X, Y)
 			light += (grain(float64(x), float64(y)) - 0.5) * 0.1
 			k := math.Floor(light*float64(len(cosmosPoints)-1) + 0.5) // Math.round
 			grid[y][x] = cosmosPoints[int(math.Min(float64(len(cosmosPoints)-1), math.Max(0, k)))]
@@ -510,7 +498,7 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 		if grid[star.y][star.x] != ' ' {
 			continue
 		}
-		glow := star.size * (0.25 + 1.4*l[star.band]) * (0.85 + 0.15*math.Sin(clock*2+star.phase))
+		glow := star.size * (0.25 + 1.4*l[star.band]) * (0.85 + 0.15*math.Sin(p.clock*2+star.phase))
 		switch {
 		case glow > 0.75:
 			grid[star.y][star.x] = '*'
@@ -519,6 +507,9 @@ func cosmos(s sky, l [8]float64, spin, churn, sweep, orbit, clock float64) [cosm
 		default:
 			grid[star.y][star.x] = '.'
 		}
+	}
+	if !showPulsar {
+		plotDebris(&grid, s, p)
 	}
 	return grid
 }

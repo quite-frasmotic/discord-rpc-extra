@@ -1,10 +1,10 @@
 package main
 
 // Oooo mode ("vibe" in the code), on both pages: the page goes black and everything but the song's
-// title and artist fades away. The visualiser sharpens to twice its resolution, and the stars of its
-// cosmos spread out over the rest of the page as a field of twinkling stars and constellations,
-// which climaxes in the music light up (see surge in pages.go). Clicking anywhere, or Escape, ends
-// it. It is kept for next time, and comes back once the music plays.
+// title and artist fades away. The visualiser sharpens to twice its resolution, the cosmos spills
+// out past its edges, and its stars spread out over the rest of the page as a field of twinkling
+// stars and constellations, which climaxes in the music light up (see surge in pages.go). Clicking
+// anywhere, or Escape, ends it. It is kept for next time, and comes back once the music plays.
 
 const vibeStyle = `#vibe .oooo { font-style: italic; }
 /* Turning oooo mode on lights the letters up one after another (each has its own delay). */
@@ -13,28 +13,79 @@ const vibeStyle = `#vibe .oooo { font-style: italic; }
 h1, #artist { transition: color 1.5s; }
 .state, .timeline, .actions, details, footer { transition: opacity 1.5s, visibility 1.5s; }
 body.vibe { background-color: #000; }
+html:has(body.vibe), body.vibe { overflow: hidden; } /* what is hidden still takes room below */
+/* The visualiser at the resolution it is leaving, fading out over the new one. */
+#ghost { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .9s ease; }
 body.vibe :is(h1, #artist) { color: var(--accent); }
 body.vibe :is(.state, .timeline, .actions, details, footer), body.vibe .visualiser .arrow { opacity: 0; visibility: hidden; }
 body.vibe #vis { cursor: inherit; }
 #field { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 `
 
-const vibeScript = `// The visualiser switches resolution while its font is at the size where the switch changes
-// nothing on the screen, and only then eases the font to its new size.
-let blunting = 0; // the timer that brings the usual resolution back after oooo mode
+const vibeScript = `// The visualiser switches resolution at a font size where its cells stay the same size on the
+// screen, crossfading from the old resolution to the new, while its font eases to its new size.
+// In oooo mode the cosmos spills SPILL of the usual cells past each edge, which negative margins
+// keep from moving anything else.
 const vibeFont = () => Math.min(14, (innerWidth - 48) / ((2 * BASE_COLS - 1) * 0.6)); // in px
+const SPILL = { cols: 8, rows: 5 }, FADE = 900; // ms
+const ghost = vis.cloneNode(false);
+let fading = null, faded = 0; // the resolution the ghost shows while it fades, and its timer
+
+ghost.id = "ghost";
+ghost.hidden = true;
+ghost.setAttribute("aria-hidden", "true");
+for (const name of ["role", "tabindex", "aria-expanded", "aria-label"]) ghost.removeAttribute(name);
+$("visualiser").append(ghost);
 
 function sharpen(fine) {
-  const k = fine ? 2 : 1;
+  const before = { cell, COLS, ROWS }, size = parseFloat(getComputedStyle(vis).fontSize);
+  const k = fine ? 2 : 1, spill = fine && NAMES[style] === "cosmos" ? SPILL : { cols: 0, rows: 0 };
   cell = 1 / k;
-  COLS = (BASE_COLS - 1) * k + 1;
-  ROWS = (BASE_ROWS - 1) * k + 1;
+  COLS = (BASE_COLS - 1 + 2 * spill.cols) * k + 1;
+  ROWS = (BASE_ROWS - 1 + 2 * spill.rows) * k + 1;
   picture = null; // drawn for the other resolution
   vis.classList.add("snap");
   vis.classList.toggle("fine", fine);
+  vis.style.fontSize = size * cell / before.cell + "px";
+  vis.style.margin = spill.cols ? (0.55 - 2 * spill.rows * 1.1) + "em " + -2 * spill.cols * 0.6 + "em" : "";
   draw();
+  crossFade(before);
   void vis.offsetWidth; // takes the new size before transitions come back
   vis.classList.remove("snap");
+  vis.style.opacity = "";
+}
+
+// crossFade fades the ghost, at the old resolution, out over the visualiser at the new one.
+function crossFade(before) {
+  if (still) return;
+  const started = !fading;
+  fading = before;
+  ghost.hidden = false;
+  vis.style.opacity = 0;
+  ghost.style.transition = "none";
+  ghost.style.opacity = 1;
+  paintGhost();
+  void ghost.offsetWidth;
+  ghost.style.transition = "";
+  ghost.style.opacity = 0;
+  clearTimeout(faded);
+  faded = setTimeout(() => { fading = null; ghost.hidden = true; ghost.textContent = ""; }, FADE);
+  if (started) requestAnimationFrame(fadeFrame);
+}
+
+function fadeFrame() {
+  if (!fading) return;
+  draw();
+  paintGhost();
+  requestAnimationFrame(fadeFrame);
+}
+
+// paintGhost draws the visualiser as it is now at the old resolution, at the size it would have.
+function paintGhost() {
+  const now = { cell, COLS, ROWS };
+  ({ cell, COLS, ROWS } = fading);
+  try { ghost.textContent = render(surge(universe(STYLES[NAMES[style]](0)))); } finally { ({ cell, COLS, ROWS } = now); }
+  ghost.style.fontSize = parseFloat(getComputedStyle(vis).fontSize) * fading.cell / cell + "px";
 }
 
 // The switch reads "oooo mode on" or "oooo mode off", one element per letter so that turning it on
@@ -56,9 +107,8 @@ function labelVibe(on) {
 }
 
 function setVibe(on) {
-  clearTimeout(blunting);
-  if (on && cell === 1) sharpen(true);
-  if (!on) blunting = setTimeout(() => sharpen(false), 1600); // once the font has eased back
+  if (on !== cell < 1) sharpen(on);
+  if (on) scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
   document.body.classList.toggle("vibe", on);
   vis.style.fontSize = on ? vibeFont() + "px" : "";
   $("visualiser").classList.remove("open");
@@ -110,8 +160,9 @@ const CONSTELLATIONS = [
 
 // layOutField lays out a field for the window, with the visualiser at its oooo mode size.
 function layOutField() {
-  const em = vibeFont(), box = vis.getBoundingClientRect();
-  const cw = em * 0.6, ch = em * 1.1, rows = 2 * BASE_ROWS - 1, middle = box.top + rows * ch / 2;
+  // The middle of the visualiser once its font has eased to em: it grows down from its top.
+  const em = vibeFont(), box = vis.getBoundingClientRect(), now = box.height / ROWS / 1.1;
+  const cw = em * 0.6, ch = em * 1.1, middle = box.top + box.height / 2 + BASE_ROWS * 1.1 * (em - now);
   // The window around the visualiser, in cells, and the field twice as far each way, so it still
   // fills the window while the visualiser's font is smaller.
   const view = { left: -innerWidth / 2 / cw, right: innerWidth / 2 / cw, top: -middle / ch, bottom: (innerHeight - middle) / ch };
@@ -121,7 +172,7 @@ function layOutField() {
     u = Math.round(u); v = Math.round(v);
     if (Math.abs(u) > extent.u || Math.abs(v) > extent.v || taken.has(u + "," + v)) return;
     taken.add(u + "," + v);
-    placed.push({ u, v, rate: 2 * Math.PI / (4 + 6 * Math.random()), phase: 7 * Math.random(), ...star });
+    placed.push({ u, v, rate: 2 * Math.PI / (3 + 5 * Math.random()), phase: 7 * Math.random(), ...star });
   };
   // Constellations keep clear of the visualiser and the title above it.
   const clear = [{ left: -BASE_COLS - 3, right: BASE_COLS + 3, top: -(middle - $("title").getBoundingClientRect().top) / ch - 3, bottom: BASE_ROWS + 2 }];
@@ -150,7 +201,7 @@ function placeConstellations(put, view, clear) {
       const inside = box.left > view.left && box.right < view.right && box.top > view.top && box.bottom < view.bottom;
       if (!inside || clear.some(c => overlaps(c, box))) continue;
       clear.push(box);
-      points.forEach((p, i) => put(p.u, p.v, shape.stars[i][2] ? { glyph: "*", light: 1, depth: 0.25, halo: true } : { glyph: "+", light: 0.85, depth: 0.3, halo: true }));
+      points.forEach((p, i) => put(p.u, p.v, shape.stars[i][2] ? { glyph: "*", light: 1, depth: 0.45, halo: true } : { glyph: "+", light: 0.85, depth: 0.5, halo: true }));
       for (const [a, b] of shape.lines) joinStars(put, points[a], points[b]);
       break;
     }
@@ -162,7 +213,7 @@ function joinStars(put, a, b) {
   const du = b.u - a.u, dv = b.v - a.v, dots = Math.round(Math.hypot(du * 0.6, dv * 1.1) / 0.8);
   const phase = 7 * Math.random();
   for (let i = 1; i < dots; i++) {
-    put(a.u + du * i / dots, a.v + dv * i / dots, { glyph: ".", light: 0.45, depth: 0.5, line: true, rate: 0.5, phase });
+    put(a.u + du * i / dots, a.v + dv * i / dots, { glyph: ".", light: 0.45, depth: 0.6, line: true, rate: 0.5, phase });
   }
 }
 
@@ -179,7 +230,7 @@ function placeMilkyWay(put, extent) {
     if (Math.random() > (0.3 + 0.7 * clumps) * (1 - 0.85 * rift)) continue;
     const em = { u: a * along.u - p * along.v, v: a * along.v + p * along.u };
     const bright = Math.random() < 0.08;
-    put(em.u / 0.6, em.v / 1.1, bright ? { glyph: "+", light: 0.5, depth: 0.45 } : { glyph: ".", light: 0.15 + 0.25 * Math.random(), depth: 0.4 });
+    put(em.u / 0.6, em.v / 1.1, bright ? { glyph: "+", light: 0.5, depth: 0.7 } : { glyph: ".", light: 0.15 + 0.25 * Math.random(), depth: 0.7 });
   }
 }
 
@@ -191,7 +242,7 @@ function placeClusters(put, view, clear) {
     for (let i = 0, count = 6 + Math.floor(6 * Math.random()); i < count; i++) {
       const r = 1.8 * Math.sqrt(-2 * Math.log(1 - Math.random())), a = 2 * Math.PI * Math.random(); // em
       const glyph = i < 2 ? "*" : i < 6 ? "+" : ".";
-      put(at.u + r * Math.cos(a) / 0.6, at.v + r * Math.sin(a) / 1.1, { glyph, light: 0.6 + 0.3 * Math.random(), depth: 0.4 });
+      put(at.u + r * Math.cos(a) / 0.6, at.v + r * Math.sin(a) / 1.1, { glyph, light: 0.6 + 0.3 * Math.random(), depth: 0.65 });
     }
   }
 }
@@ -201,7 +252,7 @@ function scatter(put, extent) {
   for (let i = 0, count = 4 * extent.u * extent.v * 0.012; i < count; i++) {
     const b = Math.pow(Math.random(), 3);
     const glyph = b > 0.85 ? "*" : b > 0.35 ? "+" : ".";
-    put((2 * Math.random() - 1) * extent.u, (2 * Math.random() - 1) * extent.v, { glyph, light: 0.2 + 0.5 * b, depth: 0.5 });
+    put((2 * Math.random() - 1) * extent.u, (2 * Math.random() - 1) * extent.v, { glyph, light: 0.2 + 0.5 * b, depth: 0.8 });
   }
 }
 
@@ -242,13 +293,14 @@ function paintField() {
   const box = vis.getBoundingClientRect(), cw = box.width / COLS, ch = box.height / ROWS, em = ch / 1.1;
   const mx = box.left + box.width / 2, my = box.top + box.height / 2;
   const corner = Math.max(Math.hypot(mx, my), Math.hypot(innerWidth - mx, my), Math.hypot(mx, innerHeight - my), Math.hypot(innerWidth - mx, innerHeight - my));
-  const inner = (ROWS - 1) / 2 * 1.1, front = inner + (corner / em + 3 - inner) * (1 - Math.pow(1 - spread, 2)); // in em
+  const core = { u: (BASE_COLS - 1) / 2 / cell, v: (BASE_ROWS - 1) / 2 / cell }; // the visualiser without its spill
+  const inner = core.v * 1.1, front = inner + (corner / em + 3 - inner) * (1 - Math.pow(1 - spread, 2)); // in em
   const words = wordBoxes(cw, ch), t = sinceSurge();
   pen.font = em + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   for (const star of stars) {
-    if (Math.abs(star.u) <= (COLS - 1) / 2 && Math.abs(star.v) <= (ROWS - 1) / 2) continue;
+    if ((Math.abs(star.u) <= core.u && Math.abs(star.v) <= core.v) || shining(star)) continue;
     const x = mx + star.u * cw, y = my + star.v * ch, d = Math.hypot(star.u * 0.6, star.v * 1.1);
     if (d > front || x < -cw || y < -ch || x > innerWidth + cw || y > innerHeight + ch) continue;
     if (words.some(r => x > r.left && x < r.right && y > r.top && y < r.bottom)) continue;
@@ -258,6 +310,12 @@ function paintField() {
   }
   pen.globalAlpha = 1;
   pen.shadowBlur = 0;
+}
+
+// shining says whether the visualiser shows something where a star is, in its spill.
+function shining(star) {
+  const ch = drawn && drawn[star.v + (ROWS - 1) / 2] && drawn[star.v + (ROWS - 1) / 2][star.u + (COLS - 1) / 2];
+  return !!ch && ch !== " ";
 }
 
 // wordBoxes are where the title and artist are, a little bigger.
@@ -271,10 +329,12 @@ function wordBoxes(cw, ch) {
 }
 
 // paintStar draws a star as bright as its twinkle has it, with glow.lift on top (0 to about 1), in a
-// halo if it is a constellation's. It turns to the accent colour while it glints, and by glow.flare.
+// halo if it is a constellation's. Now and then a twinkle peaks well above the star's usual light. It
+// turns to the accent colour while it glints, and by glow.flare.
 function paintStar(star, { x, y }, { lift, flare }) {
-  const twinkle = 0.5 + 0.5 * Math.sin(fieldClock * star.rate + star.phase);
-  const light = Math.min(1, star.light * (1 - star.depth * twinkle) + lift * (star.line ? 0.4 : 1));
+  const turn = fieldClock * star.rate + star.phase, twinkle = 0.5 + 0.5 * Math.sin(turn);
+  const peak = 0.6 * Math.pow(Math.max(0, Math.sin(0.29 * turn + 2 * star.phase)), 16);
+  const light = Math.min(1, star.light * (1 - star.depth * twinkle + peak) + lift * (star.line ? 0.4 : 1));
   const began = glints.get(star), since = fieldClock - began;
   if (since > GLINT) glints.delete(star);
   const glint = star.line ? 0 : Math.max(since < GLINT ? Math.pow(Math.sin(Math.PI * since / GLINT), 2) : 0, flare);

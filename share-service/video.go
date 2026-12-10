@@ -43,8 +43,8 @@ const (
 
 // videoSuffix ends the name of each song's video. It changes when videos look different, so the
 // earlier ones are made again: ".mp4" had the still picture, ".cosmos.mp4" moved at 930x550,
-// ".cosmos2.mp4" took the galaxy's bass from the low mids too.
-const videoSuffix = ".cosmos3.mp4"
+// ".cosmos2.mp4" took the galaxy's bass from the low mids too, ".cosmos3.mp4" had the pulsar.
+const videoSuffix = ".cosmos4.mp4"
 
 // name is the file name of a song's video, in the service's colours.
 func (v *videoMaker) name(id string) string { return id + "." + v.s.cfg.Theme.videoKey() + videoSuffix }
