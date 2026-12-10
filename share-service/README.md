@@ -34,6 +34,8 @@ and the expiry (24 hours).
 
 - Position and pause state come from `getNowPlaying`, so the player must report playback to
   Navidrome, and the service account must have access to the same libraries.
+- A song the host started in the last 8 seconds plays from its start, a few seconds behind them,
+  rather than jumping in where they are; the page hears of it up to a few seconds late.
 - Audio is the original file (`format=raw`), relayed through this service, so each listener costs
   that bandwidth twice (Navidrome to service, service to listener). If a browser cannot decode the
   file, it asks for FLAC, then 320 kbps MP3 (Navidrome may substitute its default format if one is not configured); transcoding needs ffmpeg on the Navidrome host.

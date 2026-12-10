@@ -53,10 +53,16 @@ let seekedAt = 0;
 let blocked = false;
 let over = false;     // the link expired
 let stopped = false;  // the visitor pressed Pause
+// A song the host started less than START seconds ago is played from its start, lag seconds behind
+// the host, rather than cut to catch up: by the time the page hears of it and loads it, the host is
+// a few seconds in. fromTop holds until it plays, as loading adds to the lag.
+const START = 8;
+let lag = 0, fromTop = false;
 
 const target = () => song.positionMs / 1000 + (song.paused ? 0 : (performance.now() - received) / 1000 * song.playbackRate);
+const playhead = () => Math.max(0, target() - lag);
 
-timeline = () => song ? { at: target(), length: song.duration } : null;
+timeline = () => song ? { at: playhead(), length: song.duration } : null;
 // The visualiser's universe lives while the page plays along, through song changes too.
 awake = () => !!song && !song.paused && !stopped && !blocked && !over;
 
@@ -71,7 +77,7 @@ function describe() {
 }
 
 function load() {
-  offset = MODES[mode] === "raw" ? 0 : Math.max(0, Math.floor(target()));
+  offset = MODES[mode] === "raw" ? 0 : Math.floor(playhead());
   loadedAt = performance.now();
   const extra = { id: song.id };
   if (MODES[mode] !== "raw") { extra.mode = MODES[mode]; extra.offset = offset; }
@@ -152,8 +158,8 @@ function sync() {
   if (!song || !audio.getAttribute("src")) return;
   audio.playbackRate = song.playbackRate;
   const raw = MODES[mode] === "raw";
-  const want = target();
-  if (audio.readyState >= 1 && !audio.seeking) {
+  const want = playhead();
+  if (audio.readyState >= 1 && !audio.seeking && !fromTop) {
     const drift = Math.abs(offset + audio.currentTime - want);
     const now = performance.now();
     if (raw && drift > 1.5 && now - seekedAt > 3000) {
@@ -174,6 +180,8 @@ function show(next) {
   if (changed) {
     mode = 0;
     seekedAt = 0;
+    fromTop = !!song && target() < START;
+    lag = fromTop ? target() : 0;
     $("download").hidden = !song;
     showOpenIn(song && song.songPage);
     $("title").textContent = song ? song.title : "Listen along";
@@ -221,6 +229,13 @@ async function poll() {
 }
 
 audio.addEventListener("loadedmetadata", sync);
+audio.addEventListener("playing", () => {
+  if (!fromTop) return;
+  fromTop = false;
+  lag = Math.max(0, target() - offset - audio.currentTime);
+  if (lag > START) lag = 0; // it waited for Join: catch up with the host instead
+  sync();
+});
 audio.addEventListener("error", () => {
   if (!song || over || !audio.getAttribute("src")) return;
   if (expired()) return linkExpired();

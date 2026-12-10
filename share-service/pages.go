@@ -340,7 +340,7 @@ newSky("");
 function cosmos(dt) {
   const bass = beats[0], mid = (beats[3] + beats[4]) / 2, high = beats[5];
   const { galaxy: G, nebula: N, pulsar: P } = sky;
-  spin += dt * (0.2 + 1.5 * bass);
+  spin += dt * (0.3 + 1.5 * bass);
   churn += dt * (0.4 + 1.2 * mid);
   sweep += dt * P.speed * (0.6 + 0.8 * high);
   orbit += dt * (0.25 + 0.35 * high);

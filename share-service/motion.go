@@ -151,7 +151,7 @@ func (m *motion) advance(s sky, bins []uint8, dt float64) pose {
 	l := m.levels(bins)
 	bass, mid, high := l[0], (l[3]+l[4])/2, l[5]
 	m.clock += dt
-	m.spin += dt * (0.2 + 1.5*bass)
+	m.spin += dt * (0.3 + 1.5*bass)
 	m.churn += dt * (0.4 + 1.2*mid)
 	m.sweep += dt * s.pulsar.speed * (0.6 + 0.8*high)
 	m.orbit += dt * (0.25 + 0.35*high)
