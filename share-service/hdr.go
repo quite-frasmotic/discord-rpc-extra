@@ -78,11 +78,12 @@ function hdrSettings() {
   return { mode: kept || autoHDR(), testing: !!kept, peak: peak >= 1 ? peak : 16 };
 }
 
-// autoHDR picks the mode that should work in this browser, on a screen that can show HDR.
+// autoHDR picks the mode that should work in this browser, on a screen that can show HDR. Firefox
+// says only that it can show HDR video (video-dynamic-range), which is all cover mode needs.
 function autoHDR() {
-  if (!matchMedia("(dynamic-range: high)").matches) return "off";
-  if (/Firefox\//.test(navigator.userAgent)) return "cover";
-  return navigator.gpu ? "full" : "cover";
+  const screen = matchMedia("(dynamic-range: high)").matches;
+  if (!screen && !matchMedia("(video-dynamic-range: high)").matches) return "off";
+  return screen && navigator.gpu && !/Firefox\//.test(navigator.userAgent) ? "full" : "cover";
 }
 
 (function setUpHDR() {
