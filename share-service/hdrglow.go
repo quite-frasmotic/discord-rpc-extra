@@ -1,7 +1,8 @@
 package main
 
 // The accent colour's HDR light, for cover mode's glints (hdr.go): a short video of nothing but the
-// accent colour, as bright as the white glow (hdr/make-glow.sh), in BT.2020 with PQ. The colour is
+// accent colour, as bright as PQ codes, as the white glow is (hdr/make-glow.sh), so screens show it
+// as bright as they can. It is in BT.2020 with PQ. The colour is
 // set when the service starts, so ffmpeg makes the video the first time it is asked for.
 
 import (
@@ -19,9 +20,9 @@ import (
 )
 
 const (
-	glowSize   = 128    // pixels each way
-	glowFrames = 20     // at 10 fps
-	glowNits   = 1000.0 // how bright white would be, as the white glow
+	glowSize   = 128     // pixels each way
+	glowFrames = 20      // at 10 fps
+	peakNits   = 10000.0 // the brightest PQ codes
 )
 
 // glowMaker makes the accent's video once, and keeps it, or why it could not.
@@ -94,14 +95,19 @@ func glowFrame(c color.RGBA) []byte {
 	return frame
 }
 
-// pqYCbCr turns an sRGB colour into BT.2020 light, white being glowNits, and that into PQ-coded
-// YCbCr code values.
+// pqYCbCr turns an sRGB colour into BT.2020 light, brightened until its strongest part is at the
+// peak, and that into PQ-coded YCbCr code values.
 func pqYCbCr(c color.RGBA) (y, cb, cr uint16) {
 	linear := [3]float64{srgbToLinear(c.R), srgbToLinear(c.G), srgbToLinear(c.B)}
 	toBT2020 := [3][3]float64{{0.6274, 0.3293, 0.0433}, {0.0691, 0.9195, 0.0114}, {0.0164, 0.0880, 0.8956}}
-	var coded [3]float64
+	var light [3]float64
 	for i, row := range toBT2020 {
-		coded[i] = pq((row[0]*linear[0] + row[1]*linear[1] + row[2]*linear[2]) * glowNits)
+		light[i] = row[0]*linear[0] + row[1]*linear[1] + row[2]*linear[2]
+	}
+	strongest := math.Max(light[0], math.Max(light[1], light[2]))
+	var coded [3]float64
+	for i := range light {
+		coded[i] = pq(light[i] / math.Max(strongest, 1e-6) * peakNits)
 	}
 	const kr, kb = 0.2627, 0.0593
 	luma := kr*coded[0] + (1-kr-kb)*coded[1] + kb*coded[2]

@@ -64,12 +64,14 @@ and the expiry (24 hours).
   `fonts/LICENSE-Hactor`) and the visualiser [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
   (SIL OFL, `fonts/OFL-JetBrainsMono.txt`), both served by this service.
 - Media keys play and pause the page like its buttons do.
-- On an HDR screen, cosmos mode's highlights go brighter than white (being tried out; see `hdr.go`).
-  In Chrome, Edge and Safari, the star field is drawn through WebGPU in extended range, and the
-  surge lights the visualiser's points with an HDR image; in Firefox, the surge uses an HDR video
-  behind a canvas with holes cut in it. `?hdr=full|cover|off` picks a mode (kept until `?hdr=auto`),
-  `?hdrgain=` how bright the star field goes, and with `?hdr=` given, S starts a surge. The HDR files are made by
-  `hdr/make-glow.sh`.
+- On an HDR screen, cosmos mode's highlights go brighter than white, as bright as the screen can
+  go (being tried out; see `hdr.go`): the star field's glints and waves, and on the visualiser, the
+  surge, the big bang, reactions, the sparkle star and glints over the galaxy and the nebula. Chrome,
+  Edge and Safari draw them through WebGPU in extended range; Firefox shows HDR videos through holes
+  cut in canvases, with a video in the accent colour, made with ffmpeg, behind its glints.
+  `?hdr=full|cover|off` picks a mode (kept until `?hdr=auto`), `?hdrpeak=` how many times as bright
+  as white full mode goes at most (default 16), and with `?hdr=` given, S starts a surge. The white
+  HDR videos are made by `hdr/make-glow.sh`.
 - Both pages share their design: the parts they have in common are in `pages.go`.
 
 ## Link previews

@@ -45,7 +45,7 @@ func buildPage(title, state, style, body, script string) string {
 <div id="visualiser" class="visualiser">
 <button id="prev" class="arrow" aria-label="Previous visualiser style">&lt;</button>
 <pre id="vis" role="button" tabindex="0" aria-expanded="false"></pre>
-` + hdrBody + `<button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
+<button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
 </div>
 <div class="timeline"><button id="vibe" class="inline" aria-label="cosmos mode" aria-pressed="false"><span class="cosmos">cosmos</span> mode <span class="switch">off</span></button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
 ` + body + `<footer>
@@ -492,13 +492,20 @@ function driftDebris(dt) {
   debris.filaments = debris.filaments.filter(f => f.age < f.life);
 }
 
+// debrisCell is the visualiser's cell, [column, row], at (x, y) em from the star's middle, or null
+// off the grid.
+function debrisCell(S, x, y) {
+  const col = Math.round((S.x + x) / (0.6 * cell) + (COLS - 1) / 2), row = Math.round((S.y + y) / (1.1 * cell) + (ROWS - 1) / 2);
+  return row < 0 || row >= ROWS || col < 0 || col >= COLS ? null : [col, row];
+}
+
 // plotDebris draws the debris over the grid, where it outshines what is there. A filament arches
 // up from the star over its first third, then lets go and drifts off, fading.
 function plotDebris(grid, S, high) {
   const plot = (x, y, light) => {
-    const col = Math.round((S.x + x) / (0.6 * cell) + (COLS - 1) / 2), row = Math.round((S.y + y) / (1.1 * cell) + (ROWS - 1) / 2);
-    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
-    const k = Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))));
+    const at = debrisCell(S, x, y);
+    if (!at) return;
+    const [col, row] = at, k = Math.min(POINTS.length - 1, Math.max(0, Math.round(light * (POINTS.length - 1))));
     if (k > POINTS.indexOf(grid[row][col])) grid[row][col] = POINTS[k];
   };
   const base = 0.45 * sparkleSize(S, high);
@@ -660,14 +667,18 @@ function cornerReach() {
   const box = vis.getBoundingClientRect(), mx = box.left + box.width / 2, my = box.top + box.height / 2;
   return Math.hypot(Math.max(mx, innerWidth - mx), Math.max(my, innerHeight - my)) / (box.height / ROWS / 1.1) + 1;
 }
-const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6 * cell, (y - (ROWS - 1) / 2) * 1.1 * cell);
+// How far cell (x, y) is from the middle of the visualiser, across and down, and all told, in em.
+const emAcross = x => (x - (COLS - 1) / 2) * 0.6 * cell, emDown = y => (y - (ROWS - 1) / 2) * 1.1 * cell;
+const fromMiddle = (x, y) => Math.hypot(emAcross(x), emDown(y));
 
 // The wave at cell (x, y), when its front is that far out: a band of stars and dust, fading as it
 // spreads out, or "" off the band.
 function crest(x, y, front, s) {
-  const wave = Math.exp(-Math.pow((fromMiddle(x, y) - front) / 0.7, 2)) * (1 - 0.6 * s) * (0.25 + 0.85 * grain(x + seed, y - seed));
+  const wave = crestLight(x, y, front, s);
   return wave > 0.2 ? POINTS[Math.min(POINTS.length - 1, Math.round(wave * (POINTS.length - 1)))] : "";
 }
+
+const crestLight = (x, y, front, s) => Math.exp(-Math.pow((fromMiddle(x, y) - front) / 0.7, 2)) * (1 - 0.6 * s) * (0.25 + 0.85 * grain(x + seed, y - seed));
 
 // Pictures: showPicture sweeps an emoji's shape onto the visualiser with a wave like the big bang's,
 // covering it. A moment after all of it is there, while the wave runs on to the edges, the
@@ -864,7 +875,7 @@ function draw() {
   grow(elapsed);
   drawn = surge(unveil(universe(STYLES[NAMES[style]](dt))));
   vis.textContent = render(drawn);
-  glowSurge(drawn);
+  shineHDR(drawn);
   $("progress").textContent = progress();
   // The waves are quick, so they get every frame the screen can show.
   const waving = (birth > 0 && birth < BORN) || (picture && !still) || sinceSurge() < SURGE;
