@@ -63,6 +63,8 @@ type Server struct {
 	open    openLinks
 	joined  notices // listen along joins announced (joined.go)
 	reacted notices // and reactions
+
+	accentGlow glowMaker // the accent colour's HDR light (hdrglow.go)
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
@@ -92,6 +94,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/fonts/"):
 		serveFont(w, r, strings.TrimPrefix(p, "/fonts/"))
+	case p == "/hdr/accent.mp4":
+		s.serveAccentGlow(w, r)
+	case strings.HasPrefix(p, "/hdr/"):
+		serveHDR(w, r, strings.TrimPrefix(p, "/hdr/"))
 	case strings.HasPrefix(p, "/id/"):
 		s.handleSong(w, r, strings.TrimPrefix(p, "/id/"))
 	case strings.HasPrefix(p, "/listen/"):

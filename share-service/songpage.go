@@ -86,8 +86,9 @@ function seek(seconds) {
   describe();
 }
 
-seekBar.addEventListener("click", e => {
-  if (!song || problem) return;
+// On pointerdown, as Safari drops clicks on text that changes between press and release.
+seekBar.addEventListener("pointerdown", e => {
+  if (!song || problem || e.button !== 0) return;
   const text = seekBar.textContent, box = seekBar.getBoundingClientRect();
   const at = (e.clientX - box.left) / (box.width / text.length); // in characters
   const from = text.indexOf("[") + 1, to = text.lastIndexOf("]");

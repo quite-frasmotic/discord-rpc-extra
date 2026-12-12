@@ -8,7 +8,7 @@ import (
 )
 
 // The song page (song.go) and the listen along page (listen.go) share their look, the visualiser,
-// the progress line with oooo mode (vibe.go) and volume, and the footer. Song details come from tags, so the
+// the progress line with cosmos mode (vibe.go) and volume, and the footer. Song details come from tags, so the
 // scripts only ever insert them as text.
 
 // openIn ends both pages' row of buttons: "open in...", which slides open to the right to links to
@@ -37,7 +37,7 @@ func buildPage(title, state, style, body, script string) string {
 <title>` + title + `</title>
 <link id="icon" rel="icon" href="data:,">
 <style>
-` + pageStyle + vibeStyle + style + `</style></head><body>
+` + pageStyle + vibeStyle + hdrStyle + style + `</style></head><body>
 <canvas id="field" aria-hidden="true"></canvas>
 <h1 id="title">` + title + `</h1>
 <p id="artist"></p>
@@ -45,9 +45,9 @@ func buildPage(title, state, style, body, script string) string {
 <div id="visualiser" class="visualiser">
 <button id="prev" class="arrow" aria-label="Previous visualiser style">&lt;</button>
 <pre id="vis" role="button" tabindex="0" aria-expanded="false"></pre>
-<button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
+` + hdrBody + `<button id="next" class="arrow" aria-label="Next visualiser style">&gt;</button>
 </div>
-<div class="timeline"><button id="vibe" class="inline" aria-label="oooo mode" aria-pressed="false"><span class="oooo">oooo</span> mode <span class="switch">off</span></button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
+<div class="timeline"><button id="vibe" class="inline" aria-label="cosmos mode" aria-pressed="false"><span class="cosmos">cosmos</span> mode <span class="switch">off</span></button>  <span id="progress" aria-hidden="true"></span>  <span id="volume">vol <button id="quieter" class="inline" aria-label="Volume down">-</button> / <button id="louder" class="inline" aria-label="Volume up">+</button></span></div>
 ` + body + `<footer>
 <p class="love">made by morgan with love &lt;3</p>
 <p id="expires" class="expires"></p>
@@ -56,7 +56,7 @@ func buildPage(title, state, style, body, script string) string {
 <script>
 "use strict";
 const BAR = ` + strconv.Itoa(progressWidth) + `; // characters in the progress line
-` + pageScript + vibeScript + script + `</script>
+` + hdrScript + pageScript + vibeScript + script + `</script>
 </body></html>
 `
 }
@@ -76,7 +76,9 @@ const pageStyle = `@font-face { font-family: "JetBrains Mono"; src: url("../font
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-Italic.woff2") format("woff2"); font-style: italic; font-display: swap; }
 @font-face { font-family: Hactor; src: url("../fonts/Hactor-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
 ` + themeMark + `
-body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; transition: background-color 2s; }
+/* The background is the root's, not left to spread from the body's, which Safari does not always do. */
+html { background: var(--bg); transition: background-color 2s; }
+body { font: 16px/1.5 Hactor, ui-monospace, Menlo, Consolas, monospace; color: var(--fg); max-width: 32rem; margin: 4rem auto; padding: 0 1rem; }
 /* The title may use the whole width of the window; on phones that is the page width anyway. */
 h1 { font-size: 1.5rem; font-style: italic; line-height: 1.5; width: calc(100vw - 2rem); margin: 0 0 0 calc(50% - 50vw + 1rem); overflow-wrap: anywhere; }
 h1, #artist, .state { text-align: center; }
@@ -150,7 +152,7 @@ function clockText(seconds) {
 // or null while there is no song.
 let timeline = () => null;
 
-// The progress bar. With the oooo mode switch on its left and the volume on its right, the line
+// The progress bar. With the cosmos mode switch on its left and the volume on its right, the line
 // has a fixed width of BAR characters.
 function progress() {
   const t = timeline();
@@ -172,7 +174,7 @@ function describeMedia(s, art) {
 }
 
 // ASCII visualiser. Clicking it shows arrows that switch between the styles; the choice is kept.
-// In oooo mode its cells are smaller, cell times the usual size, and there are more of them.
+// In cosmos mode its cells are smaller, cell times the usual size, and there are more of them.
 const BASE_COLS = 45, BASE_ROWS = 13; // odd, so the tunnel has a middle
 let COLS = BASE_COLS, ROWS = BASE_ROWS, cell = 1;
 const vis = $("vis");
@@ -195,6 +197,7 @@ function startVisualiser() {
     bins = new Uint8Array(analyser.frequencyBinCount);
     const source = context.createMediaElementSource(audio);
     gain = context.createGain();
+    gain.gain.value = 0; // fades in, as a sudden start can pop
     source.connect(analyser);
     analyser.connect(gain);
     gain.connect(context.destination);
@@ -622,7 +625,7 @@ function universe(grid) {
   const flashing = birth < FLASH, e = birth / FLASH;
   // The flash bursts out over its first third, then falls back in, faster and faster.
   const size = !flashing ? 0 : e < 0.3 ? 1 - Math.pow(1 - e / 0.3, 3) : 1 - Math.pow((e - 0.3) / 0.7, 2);
-  const s = flashing ? 0 : (birth - FLASH) / SWEEP, front = waveFront(s);
+  const s = flashing ? 0 : (birth - FLASH) / SWEEP, front = bangFront(s);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const X = (x - cx) * 0.6 * cell, Y = (y - cy) * 1.1 * cell, d = Math.hypot(X, Y);
@@ -648,6 +651,15 @@ function universe(grid) {
 // How far the big bang's wave has got, s of the way out (0 to 1), in em from the middle. It ends
 // past the corners.
 const waveFront = s => (Math.hypot((COLS - 1) / 2 * 0.6 * cell, (ROWS - 1) / 2 * 1.1 * cell) + 1) * (1 - Math.pow(1 - s, 2));
+// The big bang's own: in cosmos mode, it goes on over the star field (vibe.go) past the window's corners.
+const bangFront = s => (vibing() ? Math.max(waveFront(1), cornerReach() * cell) : waveFront(1)) * (1 - Math.pow(1 - s, 2));
+
+// cornerReach is how far the window's farthest corner is from the middle of the visualiser, and a
+// little more, in em of its cells.
+function cornerReach() {
+  const box = vis.getBoundingClientRect(), mx = box.left + box.width / 2, my = box.top + box.height / 2;
+  return Math.hypot(Math.max(mx, innerWidth - mx), Math.max(my, innerHeight - my)) / (box.height / ROWS / 1.1) + 1;
+}
 const fromMiddle = (x, y) => Math.hypot((x - (COLS - 1) / 2) * 0.6 * cell, (y - (ROWS - 1) / 2) * 1.1 * cell);
 
 // The wave at cell (x, y), when its front is that far out: a band of stars and dust, fading as it
@@ -741,7 +753,7 @@ function unveil(grid) {
   return grid.map((row, y) => row.map((ch, x) => (s < 1 && crest(x, y, on, s)) || (covered(fromMiddle(x, y)) ? picture.grid[y][x] : ch)));
 }
 
-// Climaxes: in oooo mode, when the music comes back in full after a lull, as at a drop after a
+// Climaxes: in cosmos mode, when the music comes back in full after a lull, as at a drop after a
 // build-up, or grows louder than it has been in a while, a wave of light runs out from the middle
 // of the visualiser and on over the star field (vibe.go). The ear hears the levels of eight bands
 // in dB, the bass counting most, as a drop brings it back. Tried on songs with known drops, it
@@ -817,10 +829,12 @@ function startSurge() {
   surgeReach = Math.hypot(innerWidth, innerHeight) / em;
 }
 
+const surgeFront = t => surgeReach * (1 - Math.pow(1 - Math.min(1, t / RUSH), 2)); // in em
+
 // How brightly the wave lights a point d em from the middle, t seconds in: most at its front, then
 // less and less behind it.
 function surgeGlow(d, t) {
-  const front = surgeReach * (1 - Math.pow(1 - Math.min(1, t / RUSH), 2)), behind = front - d;
+  const behind = surgeFront(t) - d;
   return Math.max(0, 1 - t / SURGE) * (behind < 0 ? Math.exp(-Math.pow(behind / 1.2, 2)) : Math.exp(-behind / 8));
 }
 
@@ -850,6 +864,7 @@ function draw() {
   grow(elapsed);
   drawn = surge(unveil(universe(STYLES[NAMES[style]](dt))));
   vis.textContent = render(drawn);
+  glowSurge(drawn);
   $("progress").textContent = progress();
   // The waves are quick, so they get every frame the screen can show.
   const waving = (birth > 0 && birth < BORN) || (picture && !still) || sinceSurge() < SURGE;
@@ -860,7 +875,7 @@ function labelVisualiser() {
   vis.setAttribute("aria-label", "Visualiser: " + NAMES[style] + ". Press to change the style");
 }
 
-// Oooo mode keeps the style as it is.
+// Cosmos mode keeps the style as it is.
 function switchStyle(step) {
   if (vibing()) return;
   style = (style + step + NAMES.length) % NAMES.length;
@@ -897,7 +912,7 @@ try {
 function applyVolume() {
   const level = volume * volume; // closer to how loudness is heard
   if (gain) {
-    gain.gain.value = level;
+    gain.gain.setTargetAtTime(level, context.currentTime, 0.015);
     audio.volume = 1;
   } else {
     audio.volume = level;

@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
 COPY fonts ./fonts
+COPY hdr ./hdr
 RUN CGO_ENABLED=0 go build -o /discord-rpc-sharing .
 
 # ffmpeg makes the videos for link previews (EMBED_MODE=video).

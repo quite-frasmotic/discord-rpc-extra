@@ -1,19 +1,23 @@
 package main
 
-// Oooo mode ("vibe" in the code), on both pages: the page goes black and everything but the song's
+// Cosmos mode ("vibe" in the code), on both pages: the page goes black and everything but the song's
 // title and artist fades away. The visualiser sharpens to twice its resolution, the cosmos spills
 // out past its edges, and its stars spread out over the rest of the page as a field of twinkling
 // stars and constellations, which climaxes in the music light up (see surge in pages.go). Clicking
 // anywhere, or Escape, ends it. It is kept for next time, and comes back once the music plays.
 
-const vibeStyle = `#vibe .oooo { font-style: italic; }
-/* Turning oooo mode on lights the letters up one after another (each has its own delay). */
-#vibe.wave span span { animation: light .6s ease-in-out; }
+const vibeStyle = `#vibe .cosmos { font-style: italic; }
+/* "cosmos" shimmers in the accent colour, a letter at a time, and turning cosmos mode on lights all
+   the letters up one after another. --i is each letter's place. */
+#vibe .cosmos span { color: var(--accent); animation: shimmer 4s ease-in-out calc(var(--i) * .3s) infinite; }
+#vibe.wave span span { animation: light .6s ease-in-out calc(var(--i) * 45ms); }
+@keyframes shimmer { 0%, 100% { color: rgba(var(--accent-rgb), .55); } 50% { color: var(--accent); text-shadow: 0 0 .4em rgba(var(--accent-rgb), .6); } }
+@media (prefers-reduced-motion: reduce) { #vibe .cosmos span { animation: none; } }
 @keyframes light { 40% { color: var(--accent); text-shadow: 0 0 .5em rgba(var(--accent-rgb), .7); } }
 h1, #artist { transition: color 1.5s; }
 .state, .timeline, .actions, details, footer { transition: opacity 1.5s, visibility 1.5s; }
-body.vibe { background-color: #000; }
-html:has(body.vibe) { overflow: hidden; } /* what is hidden still takes room below */
+html:has(body.vibe) { background-color: #000; overflow: hidden; } /* what is hidden still takes room below */
+html:has(body.settling) { overflow: hidden; } /* while the visualiser shrinks back, after cosmos mode */
 /* The visualiser at the resolution it is leaving, fading out over the new one. */
 #ghost { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .9s ease; }
 body.vibe :is(h1, #artist) { color: var(--accent); }
@@ -24,7 +28,7 @@ body.vibe #vis { cursor: inherit; }
 
 const vibeScript = `// The visualiser switches resolution at a font size where its cells stay the same size on the
 // screen, crossfading from the old resolution to the new, while its font eases to its new size.
-// In oooo mode the cosmos spills SPILL of the usual cells past each edge, which negative margins
+// In cosmos mode the cosmos spills SPILL of the usual cells past each edge, which negative margins
 // keep from moving anything else.
 const vibeFont = () => Math.min(14, (innerWidth - 48) / ((2 * BASE_COLS - 1) * 0.6)); // in px
 const SPILL = { cols: 8, rows: 5 }, FADE = 900; // ms
@@ -88,7 +92,7 @@ function paintGhost() {
   ghost.style.fontSize = parseFloat(getComputedStyle(vis).fontSize) * fading.cell / cell + "px";
 }
 
-// The switch reads "oooo mode on" or "oooo mode off", one element per letter so that turning it on
+// The switch reads "cosmos mode on" or "cosmos mode off", one element per letter so that turning it on
 // can light them up one after another. "on " keeps the progress line the same length as "off".
 function labelVibe(on) {
   let i = 0;
@@ -98,15 +102,19 @@ function labelVibe(on) {
     for (const ch of text) {
       const letter = document.createElement("span");
       letter.textContent = ch;
-      letter.style.animationDelay = i++ * 45 + "ms";
+      letter.style.setProperty("--i", i++);
       part.append(letter);
     }
     return part;
   };
-  $("vibe").replaceChildren(letters("oooo", "oooo"), letters(" mode "), letters(on ? "on " : "off", "switch"));
+  $("vibe").replaceChildren(letters("cosmos", "cosmos"), letters(" mode "), letters(on ? "on " : "off", "switch"));
 }
 
+const SETTLE = 1500; // ms: the visualiser's font size transition
+let settled = 0; // the timer for the page to settle after cosmos mode
+
 function setVibe(on) {
+  if (!on && vibing()) settle();
   if (on !== cell < 1) sharpen(on);
   if (on) scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
   document.body.classList.toggle("vibe", on);
@@ -120,12 +128,26 @@ function setVibe(on) {
   startField();
 }
 
+labelVibe(false); // in letters, so that "cosmos" shimmers
+// settle keeps the page from scrolling while the visualiser shrinks back, which it would for a moment.
+function settle() {
+  document.body.classList.add("settling");
+  clearTimeout(settled);
+  settled = setTimeout(() => document.body.classList.remove("settling"), SETTLE);
+}
+
 $("vibe").addEventListener("click", () => setVibe(true));
-// Any click ends it, and goes no further, so it does not press what is under it.
+// Any press ends it, on pointerdown, as Safari drops clicks on the visualiser, whose text changes
+// between press and release. The click that follows goes no further, so it does not press what is under it.
+let endingVibe = false;
+document.addEventListener("pointerdown", e => {
+  endingVibe = vibing() && e.button === 0;
+  if (endingVibe) setVibe(false);
+}, true);
 document.addEventListener("click", e => {
-  if (!vibing()) return;
+  if (!endingVibe) return;
+  endingVibe = false;
   e.stopPropagation();
-  setVibe(false);
 }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && vibing()) setVibe(false); });
 addEventListener("resize", () => { if (vibing()) vis.style.fontSize = vibeFont() + "px"; });
@@ -140,7 +162,7 @@ audio.addEventListener("playing", () => {
 // shimmer drift over them. Now and then one glints in the accent colour. Stars are kept in cells from the middle of the visualiser, laid out
 // for the window's size; the field spreads out from the visualiser and back again.
 const field = $("field"), pen = field.getContext("2d");
-let stars = [], laidOut = "", glints = new Map(); // glints: star to when it began, in seconds
+let stars = [], starAt = new Set(), laidOut = "", glints = new Map(); // glints: star to when it began, in seconds
 let spread = 0, fieldClock = 0, fieldLast = 0, fieldRunning = false, ink = null;
 const GLINT = 4; // seconds
 
@@ -168,7 +190,7 @@ const CONSTELLATIONS = [
     lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 7], [7, 8], [8, 0]] }, // Leo
 ];
 
-// layOutField lays out a field for the window, with the visualiser at its oooo mode size.
+// layOutField lays out a field for the window, with the visualiser at its cosmos mode size.
 function layOutField() {
   // The middle of the visualiser once its font has eased to em: it grows down from its top.
   const em = vibeFont(), box = vis.getBoundingClientRect(), now = box.height / ROWS / 1.1;
@@ -282,12 +304,17 @@ function fieldFrame(now) {
   spread = still ? +on : Math.min(1, Math.max(0, spread + (on ? dt / 2.4 : -dt / 1.4)));
   if (!on && !spread) {
     fieldRunning = false;
-    pen.clearRect(0, 0, field.width, field.height);
+    painter.clear();
     return;
   }
   if (!still) fieldClock += dt;
   const size = innerWidth + "x" + innerHeight;
-  if (laidOut !== size) { stars = layOutField(); glints.clear(); laidOut = size; }
+  if (laidOut !== size) {
+    stars = layOutField();
+    starAt = new Set(stars.map(star => star.u + "," + star.v));
+    glints.clear();
+    laidOut = size;
+  }
   if (!still && Math.random() < dt / 0.4) glints.set(stars[Math.floor(Math.random() * stars.length)], fieldClock);
   paintField();
   requestAnimationFrame(fieldFrame);
@@ -296,19 +323,13 @@ function fieldFrame(now) {
 // paintField draws the field around the visualiser, as far out as it has spread, leaving the
 // visualiser and the song's title and artist clear.
 function paintField() {
-  const ratio = devicePixelRatio || 1, w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
-  if (field.width !== w || field.height !== h) { field.width = w; field.height = h; }
-  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-  pen.clearRect(0, 0, innerWidth, innerHeight);
   const box = vis.getBoundingClientRect(), cw = box.width / COLS, ch = box.height / ROWS, em = ch / 1.1;
   const mx = box.left + box.width / 2, my = box.top + box.height / 2;
   const corner = Math.max(Math.hypot(mx, my), Math.hypot(innerWidth - mx, my), Math.hypot(mx, innerHeight - my), Math.hypot(innerWidth - mx, innerHeight - my));
   const core = { u: (BASE_COLS - 1) / 2 / cell, v: (BASE_ROWS - 1) / 2 / cell }; // the visualiser without its spill
   const inner = core.v * 1.1, front = inner + (corner / em + 3 - inner) * (1 - Math.pow(1 - spread, 2)); // in em
   const words = wordBoxes(cw, ch), t = sinceSurge();
-  pen.font = em + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-  pen.textAlign = "center";
-  pen.textBaseline = "middle";
+  painter.begin(em);
   for (const star of stars) {
     if ((Math.abs(star.u) <= core.u && Math.abs(star.v) <= core.v) || shining(star)) continue;
     const x = mx + star.u * cw, y = my + star.v * ch, d = Math.hypot(star.u * 0.6, star.v * 1.1);
@@ -318,8 +339,98 @@ function paintField() {
     const edge = spread < 1 ? 0.9 * Math.exp(-Math.pow((front - d) / 2.5, 2)) : 0, wave = t < SURGE ? surgeGlow(d, t) : 0;
     paintStar(star, { x, y }, { lift: edge + wave, flare: star.phase < 2 ? wave : 0, shine: shimmer(star.u * 0.6, star.v * 1.1) });
   }
-  pen.globalAlpha = 1;
-  pen.shadowBlur = 0;
+  paintWaves({ mx, my, cw, ch }, words);
+  painter.end();
+}
+
+// The field is drawn by a painter: the canvas's own, or in HDR's full mode, WebGPU (hdr.go).
+// begin(em) starts a frame with the font em pixels high; glyph(glyph, x, y, look) draws a glyph
+// centred on x, y (in CSS pixels), with look { colour: "text" or "accent", alpha, blur (of its halo,
+// in the canvas's pixels), boost (how far past white it goes, 0 to 1, where it can) }; end() ends
+// the frame; clear() clears the field.
+const FONT = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+const canvasPainter = {
+  begin(em) {
+    const ratio = devicePixelRatio || 1, w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
+    if (field.width !== w || field.height !== h) { field.width = w; field.height = h; }
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    pen.clearRect(0, 0, innerWidth, innerHeight);
+    pen.font = em + "px " + FONT;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+  },
+  glyph(glyph, x, y, { colour, alpha, blur }) {
+    pen.shadowBlur = blur;
+    pen.shadowColor = pen.fillStyle = ink[colour];
+    pen.globalAlpha = alpha;
+    pen.fillText(glyph, x, y);
+  },
+  end() {
+    pen.globalAlpha = 1;
+    pen.shadowBlur = 0;
+  },
+  clear() {
+    pen.clearRect(0, 0, field.width, field.height);
+  },
+};
+let painter = canvasPainter;
+
+// The waves that run out from the visualiser, the big bang's (see universe in pages.go) and a surge's
+// (see surge), go on over the field's empty cells, as the visualiser would show them there.
+function paintWaves(at, words) {
+  const t = sinceSurge(), sweeping = vibing() && birth > FLASH && birth < BORN;
+  if (t >= SURGE && !sweeping) return;
+  const half = { u: (COLS - 1) / 2, v: (ROWS - 1) / 2 }, s = (birth - FLASH) / SWEEP, front = bangFront(s);
+  paintBeyond(at, words, waveBands(t, sweeping && front), (u, v) => {
+    const wave = sweeping && crest(u + half.u, v + half.v, front, s);
+    if (wave) return { glyph: wave, boost: 0 };
+    const glow = t < SURGE ? surgeGlow(Math.hypot(u * 0.6, v * 1.1), t) : 0;
+    const dust = glow > 0.6 ? POINTS[Math.round(1.8 * glow * grain(u + half.u + 3.7, v + half.v - 7.1))] : " ";
+    return { glyph: dust, boost: glow };
+  });
+}
+
+// waveBands are the rings, [inner, outer] in em from the middle, where the waves can show anything:
+// the big bang's crest around bangFront, when given, and where a surge's glow is past 0.6.
+function waveBands(t, bangFront) {
+  const bands = [], fade = 1 - t / SURGE;
+  const crestHalf = 0.7 * Math.sqrt(Math.log(1.1 / 0.2)); // where crest's wave, at most 1.1, falls to 0.2
+  if (bangFront) bands.push([(bangFront - crestHalf) / cell, (bangFront + crestHalf) / cell]);
+  if (t < SURGE && fade > 0.6) {
+    const front = surgeFront(t), over = Math.log(fade / 0.6);
+    bands.push([front - 8 * over, front + 1.2 * Math.sqrt(over)]);
+  }
+  return bands;
+}
+
+// paintBeyond draws what glyphAt(u, v) gives for each cell in the bands outside the visualiser,
+// without a star or words: { glyph, boost }, how far past white it goes (see painter).
+function paintBeyond({ mx, my, cw, ch }, words, bands, glyphAt) {
+  const half = { u: (COLS - 1) / 2, v: (ROWS - 1) / 2 }, seen = new Set();
+  const view = { left: Math.floor(-mx / cw), right: Math.ceil((innerWidth - mx) / cw), top: Math.floor(-my / ch), bottom: Math.ceil((innerHeight - my) / ch) };
+  for (const [u, v] of bands.flatMap(band => ringCells(band, view))) {
+    const key = u + "," + v;
+    if ((Math.abs(u) <= half.u && Math.abs(v) <= half.v) || starAt.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    const { glyph, boost } = glyphAt(u, v), x = mx + u * cw, y = my + v * ch;
+    if (glyph === " " || words.some(r => x > r.left && x < r.right && y > r.top && y < r.bottom)) continue;
+    painter.glyph(glyph, x, y, { colour: "text", alpha: 1, blur: 0, boost });
+  }
+}
+
+// ringCells lists the cells [u, v] in view that are inner to outer em from the middle.
+function ringCells([inner, outer], { left, right, top, bottom }) {
+  const cells = [];
+  for (let v = top; v <= bottom; v++) {
+    const y = Math.abs(v) * 1.1;
+    if (outer <= y) continue;
+    const from = Math.floor(Math.sqrt(Math.max(0, inner * inner - y * y)) / 0.6), to = Math.ceil(Math.sqrt(outer * outer - y * y) / 0.6);
+    for (let a = from; a <= to; a++) {
+      if (a <= right) cells.push([a, v]);
+      if (a > 0 && -a >= left) cells.push([-a, v]);
+    }
+  }
+  return cells;
 }
 
 // shining says whether the visualiser shows something where a star is, in its spill.
@@ -352,16 +463,11 @@ function paintStar(star, { x, y }, { lift, flare, shine }) {
   if (since > GLINT) glints.delete(star);
   const glint = star.line ? 0 : Math.max(since < GLINT ? Math.pow(Math.sin(Math.PI * since / GLINT), 2) : 0, flare);
   const glyph = lift > 0.5 || glint > 0.6 || (shine > 0.5 && !star.line) ? brighter(star.glyph) : star.glyph;
-  pen.shadowBlur = star.halo ? 6 : shine > 0.5 ? 8 * shine : 0;
-  pen.shadowColor = ink.text;
-  pen.fillStyle = ink.text;
-  pen.globalAlpha = light * (1 - glint);
-  pen.fillText(glyph, x, y);
+  const blur = star.halo ? 6 : shine > 0.5 ? 8 * shine : 0;
+  const boost = star.line ? 0.4 * lift : Math.max(glint, peak / 0.6, 2 * shine - 1, lift);
+  painter.glyph(glyph, x, y, { colour: "text", alpha: light * (1 - glint), blur, boost });
   if (glint < 0.02) return;
-  pen.fillStyle = pen.shadowColor = ink.accent;
-  pen.shadowBlur = 8;
-  pen.globalAlpha = Math.max(light, 0.8) * glint;
-  pen.fillText(glyph, x, y);
+  painter.glyph(glyph, x, y, { colour: "accent", alpha: Math.max(light, 0.8) * glint, blur: 8, boost });
 }
 
 const brighter = glyph => ({ ".": "+", "+": "*" })[glyph] || glyph;

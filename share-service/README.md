@@ -7,7 +7,7 @@ Navidrome" button) to this service, which serves a page that plays the track.
 ## Song pages
 
 `/id/<trackId>?exp=<unix time>&sig=<hmac>` (the expiry in base 36) plays one song from the start: the visualiser, a
-progress bar you can click to jump around in, volume, oooo mode and a download button for the
+progress bar you can click to jump around in, volume, cosmos mode and a download button for the
 original file. The link works for **24 hours**; its footer counts down.
 
 - The signature is 16 hex characters of HMAC-SHA256 with `SHARE_SECRET`: the first 12 of
@@ -21,13 +21,13 @@ original file. The link works for **24 hours**; its footer counts down.
 ## Listen along
 
 `/listen/<user>?exp=<unix time>&sig=<hmac>` plays what that user is playing, with pause/play,
-download and "open in..." buttons, volume, oooo mode, a history of what you heard and an ASCII
+download and "open in..." buttons, volume, cosmos mode, a history of what you heard and an ASCII
 visualiser (cosmos, bars or tunnel: click it for arrows that switch style). On both pages the
 visualiser starts with a big bang when the music does, and collapses when it stops, and the tab icon
 is a white ASCII ring on black that slowly pulses. The cosmos has a galaxy (on the bass), a nebula (on the mids) and a
 four-pointed sparkle star, which grows with the upper mids, throws out looping filaments on hits in
 the low mids and sparks on hits in the treble, and trails stardust with the treble's hiss. (Its
-pulsar is put away for now: `PULSAR` in `pages.go`, `showPulsar` in `sparkle.go`.) Oooo mode hides
+pulsar is put away for now: `PULSAR` in `pages.go`, `showPulsar` in `sparkle.go`.) Cosmos mode hides
 everything but the song's title and artist, crossfades the visualiser to twice its resolution, lets
 the cosmos spill past its edges and spreads its stars over the page as a twinkling field of
 constellations, over which patches of shimmer drift. The field lights up at the music's climaxes:
@@ -64,6 +64,12 @@ and the expiry (24 hours).
   `fonts/LICENSE-Hactor`) and the visualiser [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
   (SIL OFL, `fonts/OFL-JetBrainsMono.txt`), both served by this service.
 - Media keys play and pause the page like its buttons do.
+- On an HDR screen, cosmos mode's highlights go brighter than white (being tried out; see `hdr.go`).
+  In Chrome, Edge and Safari, the star field is drawn through WebGPU in extended range, and the
+  surge lights the visualiser's points with an HDR image; in Firefox, the surge uses an HDR video
+  behind a canvas with holes cut in it. `?hdr=full|cover|off` picks a mode (kept until `?hdr=auto`),
+  `?hdrgain=` how bright the star field goes, and with `?hdr=` given, S starts a surge. The HDR files are made by
+  `hdr/make-glow.sh`.
 - Both pages share their design: the parts they have in common are in `pages.go`.
 
 ## Link previews

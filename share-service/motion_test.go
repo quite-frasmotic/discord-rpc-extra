@@ -183,6 +183,7 @@ func TestBigBangMatchesPage(t *testing.T) {
 const BASE_COLS = 45, BASE_ROWS = 13, COLS = 45, ROWS = 13, cell = 1, POINTS = " .:+*oO@", still = false;
 const grain = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
 const blank = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
+const document = { body: { classList: { contains: () => false } } }; // not in cosmos mode
 ` + pageScript[from:to] + `
 const input = ` + string(input) + `;
 rays = input.rays.map(([angle, length]) => ({ angle, length }));
