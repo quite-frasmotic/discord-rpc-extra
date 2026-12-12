@@ -10,12 +10,13 @@
       "reason": "To process scrobbles on behalf of users"
     },
     "http": {
-      "reason": "To communicate with Discord API, image uploads, and ListenBrainz for track resolution",
+      "reason": "To communicate with Discord API, image uploads, ListenBrainz for track resolution, and the Share Service (any host, as its URL is configured) to tell listen along the next song",
       "requiredHosts": [
         "discord.com",
         "uguu.se",
         "labs.api.listenbrainz.org",
-        "coverartarchive.org"
+        "coverartarchive.org",
+        "*"
       ]
     },
     "websocket": {
@@ -124,6 +125,12 @@
           "title": "Show \"Listen along\" button",
           "description": "Adds a button to a page that plays what you are playing, in sync. Anyone who can see your activity can listen. Needs the Share Service.",
           "default": false
+        },
+        "listennext": {
+          "type": "boolean",
+          "title": "Pre-load the next song for listeners",
+          "description": "Tells the Share Service the next song in your saved play queue, so listen along pages load it ahead and play it without a gap. Needs a player that saves its play queue to Navidrome (not the Navidrome web player).",
+          "default": true
         },
         "spotifylinks": {
           "type": "boolean",
@@ -254,6 +261,19 @@
         {
           "type": "Control",
           "scope": "#/properties/listenalong"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/listennext",
+          "rule": {
+            "effect": "SHOW",
+            "condition": {
+              "scope": "#/properties/listenalong",
+              "schema": {
+                "const": true
+              }
+            }
+          }
         },
         {
           "type": "Control",

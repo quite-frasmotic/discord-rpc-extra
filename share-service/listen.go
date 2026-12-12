@@ -6,6 +6,7 @@
 //	/listen/<user>/art?...&id=      its cover art
 //	/listen/<user>/download?...&id= the original file, as a download
 //	/listen/<user>/cosmos.png?...&id= a picture for link previews (preview.go)
+//	/listen/<user>/next?...         the plugin says what the user plays next (nextsong.go)
 package main
 
 import (
@@ -25,9 +26,9 @@ import (
 )
 
 const (
-	nowPlayingTTL = time.Second      // listeners share one getNowPlaying answer for this long
-	seenGrace     = 60 * time.Second // audio and art stay available this long after a song change
-	downloadTTL   = 24 * time.Hour   // songs stay downloadable this long after they were played
+	nowPlayingTTL = 300 * time.Millisecond // listeners share one getNowPlaying answer for this long
+	seenGrace     = 60 * time.Second       // audio and art stay available this long after a song change
+	downloadTTL   = 24 * time.Hour         // songs stay downloadable this long after they were played
 	coverArtSize  = "160"
 )
 
@@ -55,7 +56,8 @@ type listenState struct {
 	mu      sync.Mutex
 	fetched time.Time
 	entries []nowPlayingEntry
-	seen    map[string]seenSong // key: user + "\x00" + track ID
+	seen    map[string]seenSong   // key: user + "\x00" + track ID
+	queued  map[string]queuedSong // key: user (nextsong.go)
 }
 
 // refreshNowPlaying asks Navidrome what is playing, unless it was asked lately. l.mu is held.
@@ -170,6 +172,10 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 		text(w, http.StatusNotFound, "Not found")
 		return
 	}
+	if action == "next" {
+		s.handleNextNotice(w, r, user) // signed differently
+		return
+	}
 	q := r.URL.Query()
 	exp := q.Get("exp")
 	if !hmac.Equal([]byte(q.Get("sig")), []byte(listenSignature(s.cfg.Secret, user, exp))) {
@@ -220,39 +226,56 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 		text(w, http.StatusBadGateway, "Navidrome is not answering")
 		return
 	}
-	type song struct {
-		ID           string  `json:"id"`
-		Title        string  `json:"title"`
-		Artist       string  `json:"artist"`
-		Album        string  `json:"album"`
-		Duration     int     `json:"duration"`
-		Suffix       string  `json:"suffix"`
-		ContentType  string  `json:"contentType"`
-		BitRate      int     `json:"bitRate"`
-		SamplingRate int     `json:"samplingRate"`
-		Size         int64   `json:"size"`
-		Paused       bool    `json:"paused"`
-		PositionMs   int64   `json:"positionMs"`
-		PlaybackRate float64 `json:"playbackRate"`
-		SongPage     string  `json:"songPage"` // relative to the listen page
-	}
 	var res struct {
-		Song   *song `json:"song"`
-		Notify bool  `json:"notify"` // joining and reacting tell the host (joined.go)
+		Song   *playingSong `json:"song"`
+		Next   *listenSong  `json:"next"`   // what the user plays next, when the plugin says
+		Notify bool         `json:"notify"` // joining and reacting tell the host (joined.go)
 	}
 	res.Notify = s.cfg.ListenWebhook != ""
 	if e != nil {
-		res.Song = &song{
-			ID: e.ID, Title: e.Title, Artist: e.Artist, Album: e.Album, Duration: e.Duration,
-			Suffix: e.Suffix, ContentType: e.ContentType, BitRate: e.BitRate, SamplingRate: e.SamplingRate, Size: e.Size,
+		res.Song = &playingSong{
+			listenSong: s.listenSong(e.songInfo, user),
 			Paused:     e.State != "playing",
 			PositionMs: e.PositionMs, PlaybackRate: e.PlaybackRate,
-			SongPage: "../id/" + s.songQuery(e.ID, user, s.now().Add(linkTTL).Unix()),
+		}
+		if next := s.nextInfo(r.Context(), user, e.ID); next != nil {
+			song := s.listenSong(*next, user)
+			res.Next = &song
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(res)
+}
+
+// listenSong is what the listen page is told about a song.
+type listenSong struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Artist       string `json:"artist"`
+	Album        string `json:"album"`
+	Duration     int    `json:"duration"`
+	Suffix       string `json:"suffix"`
+	ContentType  string `json:"contentType"`
+	BitRate      int    `json:"bitRate"`
+	SamplingRate int    `json:"samplingRate"`
+	Size         int64  `json:"size"`
+	SongPage     string `json:"songPage"` // relative to the listen page
+}
+
+type playingSong struct {
+	listenSong
+	Paused       bool    `json:"paused"`
+	PositionMs   int64   `json:"positionMs"`
+	PlaybackRate float64 `json:"playbackRate"`
+}
+
+func (s *Server) listenSong(e songInfo, user string) listenSong {
+	return listenSong{
+		ID: e.ID, Title: e.Title, Artist: e.Artist, Album: e.Album, Duration: e.Duration,
+		Suffix: e.Suffix, ContentType: e.ContentType, BitRate: e.BitRate, SamplingRate: e.SamplingRate, Size: e.Size,
+		SongPage: "../id/" + s.songQuery(e.ID, user, s.now().Add(linkTTL).Unix()),
+	}
 }
 
 // handleAudio relays the original file (format=raw), including range requests so the browser can
@@ -261,7 +284,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, user string) {
 	q := r.URL.Query()
 	id := q.Get("id")
-	if _, ok := s.recent(r.Context(), user, id, seenGrace); !ok {
+	if _, ok := s.available(r.Context(), user, id, seenGrace); !ok {
 		text(w, http.StatusForbidden, "Not playing")
 		return
 	}
@@ -270,7 +293,7 @@ func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, user string
 
 // handleDownload sends the original file of a song the user played in the last 24 hours.
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, user string) {
-	song, ok := s.recent(r.Context(), user, r.URL.Query().Get("id"), downloadTTL)
+	song, ok := s.available(r.Context(), user, r.URL.Query().Get("id"), downloadTTL)
 	if !ok {
 		text(w, http.StatusForbidden, "No longer available")
 		return
@@ -279,7 +302,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, user str
 }
 
 func (s *Server) handleArt(w http.ResponseWriter, r *http.Request, user string) {
-	song, ok := s.recent(r.Context(), user, r.URL.Query().Get("id"), seenGrace)
+	song, ok := s.available(r.Context(), user, r.URL.Query().Get("id"), seenGrace)
 	if !ok || song.coverArt == "" {
 		text(w, http.StatusNotFound, "Not found")
 		return

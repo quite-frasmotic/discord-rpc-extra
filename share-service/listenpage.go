@@ -55,16 +55,15 @@ let over = false;     // the link expired
 let stopped = false;  // the visitor pressed Pause
 let goneAt = 0;       // when the host's player stopped reporting the song, while it lingers
 const LINGER = 4000;  // ms
-// A song the host started less than START seconds ago is played from its start, lag seconds behind
-// the host, rather than cut to catch up: by the time the page hears of it and loads it, the host is
-// a few seconds in. fromTop holds until it plays, as loading adds to the lag.
-const START = 8;
-let lag = 0, fromTop = false;
+let light = false;    // playing a light transcode while the original loads
+let lightFails = false; // Navidrome could not make one
+let upcoming = null;  // the host's next song, when the plugin says (nextsong.go)
+let advanced = null;  // { id, at }: the song the page moved on from by itself, before the host said
+const ADVANCED = 15000; // ms the host's player may go on reporting that song
 
 const target = () => song.positionMs / 1000 + (song.paused ? 0 : (performance.now() - received) / 1000 * song.playbackRate);
-const playhead = () => Math.max(0, target() - lag);
 
-timeline = () => song ? { at: playhead(), length: song.duration } : null;
+timeline = () => song ? { at: target(), length: song.duration } : null;
 // The visualiser's universe lives while the page plays along, through song changes too.
 awake = () => !!song && !song.paused && !stopped && !blocked && !over;
 
@@ -74,16 +73,73 @@ function describe() {
   if (!song) return setState("Nothing is playing right now");
   if (blocked) return setState("Press Join to listen in");
   if (stopped) return setState("Press Play to listen along again");
-  const how = MODES[mode] === "raw" ? quality(song) || "original quality" : "converted for this browser";
+  const how = light ? "128 kbps while the original loads"
+    : MODES[mode] === "raw" ? quality(song) || "original quality" : "converted for this browser";
   setState((song.paused ? "Paused" : "Listening along") + " - " + how);
 }
 
+// Pre-caching: the host's next song, and the one playing while the page waits for Join, are fetched
+// whole as soon as the page knows of them, so they start at once, from memory. A song already
+// streaming is not fetched again.
+const cache = new Map(); // track ID: { controller, ready (a promise of the URL), url once fetched }
+const playsRaw = s => !s.contentType || audio.canPlayType(s.contentType) !== "" || /flac|mpeg|mp4|ogg|wav/.test(s.contentType);
+
+function precache(s) {
+  if (!s || cache.has(s.id) || !playsRaw(s)) return;
+  const entry = { controller: new AbortController(), url: null };
+  cache.set(s.id, entry);
+  entry.ready = fetch(endpoint("audio", { id: s.id }), { signal: entry.controller.signal })
+    .then(res => { if (!res.ok) throw new Error(res.status); return res.blob(); })
+    .then(blob => entry.url = URL.createObjectURL(blob));
+  entry.ready.catch(() => {}); // it streams instead
+}
+
+function uncache(id) {
+  const entry = cache.get(id);
+  if (!entry) return;
+  entry.controller.abort();
+  if (entry.url) URL.revokeObjectURL(entry.url);
+  cache.delete(id);
+}
+
+const keepCached = ids => { for (const id of [...cache.keys()]) if (!ids.includes(id)) uncache(id); };
+const cachedURL = id => cache.has(id) ? cache.get(id).url : null;
+
+// A file above LIGHT kbps that is not cached yet starts as a light transcode, which plays sooner,
+// while the original is fetched whole; then the original takes over.
+const LIGHT = 320;
+const heavy = s => s.bitRate > LIGHT && !lightFails;
+// From where the host is: the browser fetches from there, rather than from the start and then seeking.
+const at = url => url + "#t=" + target().toFixed(1);
+
 function load() {
-  offset = MODES[mode] === "raw" ? 0 : Math.floor(playhead());
+  const raw = MODES[mode] === "raw", cached = cachedURL(song.id);
+  if (raw && !cached && blocked) return precache(song); // Join loads it
   loadedAt = performance.now();
+  light = raw && !cached && heavy(song);
+  offset = raw && !light ? 0 : Math.floor(target());
+  if (light) return startLight();
+  if (raw && cached) {
+    audio.src = at(cached);
+    return;
+  }
+  uncache(song.id);
   const extra = { id: song.id };
-  if (MODES[mode] !== "raw") { extra.mode = MODES[mode]; extra.offset = offset; }
-  audio.src = endpoint("audio", extra);
+  if (!raw) { extra.mode = MODES[mode]; extra.offset = offset; }
+  audio.src = raw ? at(endpoint("audio", extra)) : endpoint("audio", extra);
+}
+
+function startLight() {
+  const id = song.id;
+  precache(song);
+  audio.src = endpoint("audio", { id, mode: "aac", offset });
+  cache.get(id).ready.then(url => {
+    if (!light || !song || song.id !== id || stopped) return;
+    light = false;
+    offset = 0;
+    audio.src = at(url);
+    describe();
+  }, () => {});
 }
 
 // Telling the host: once the visitor has joined, and when they react (LISTEN_WEBHOOK_URL).
@@ -159,9 +215,10 @@ function disconnect() {
 function sync() {
   if (!song || !audio.getAttribute("src")) return;
   audio.playbackRate = song.playbackRate;
-  const raw = MODES[mode] === "raw";
-  const want = playhead();
-  if (audio.readyState >= 1 && !audio.seeking && !fromTop) {
+  const raw = MODES[mode] === "raw" && !light;
+  const want = target();
+  const ended = audio.ended || (song.duration && want >= song.duration);
+  if (audio.readyState >= 1 && !audio.seeking && !ended) {
     const drift = Math.abs(offset + audio.currentTime - want);
     const now = performance.now();
     if (raw && drift > 1.5 && now - seekedAt > 3000) {
@@ -171,8 +228,20 @@ function sync() {
       load();
     }
   }
-  if (song.paused || (song.duration && want >= song.duration)) audio.pause();
+  if (song.paused) audio.pause();
+  else if (ended) finish(want);
   else if (audio.paused && !blocked) play();
+}
+
+// finish lets the song play to its end, then starts the host's next song, if the page knows it,
+// without waiting for the host's player to report it.
+function finish(want) {
+  if (!upcoming) return audio.pause();
+  if (!audio.ended && want < song.duration + 2) return; // a little behind the host: let it end
+  advanced = { id: song.id, at: performance.now() };
+  const next = { ...upcoming, paused: false, positionMs: 0, playbackRate: song.playbackRate };
+  upcoming = null;
+  show(next);
 }
 
 function show(next) {
@@ -182,8 +251,6 @@ function show(next) {
   if (changed) {
     mode = 0;
     seekedAt = 0;
-    fromTop = !!song && target() < START;
-    lag = fromTop ? target() : 0;
     $("download").hidden = !song;
     showOpenIn(song && song.songPage);
     $("title").textContent = song ? song.title : "Listen along";
@@ -197,7 +264,7 @@ function show(next) {
       $("download").textContent = downloadLabel(song.size);
       describeMedia(song, endpoint("art", { id: song.id }));
       newSky(song.id);
-      if (song.contentType && !audio.canPlayType(song.contentType) && !/flac|mpeg|mp4|ogg|wav/.test(song.contentType)) mode = 1;
+      if (!playsRaw(song)) mode = 1;
       if (stopped) disconnect();
       else load();
     }
@@ -217,6 +284,26 @@ function lingers(next) {
   return performance.now() - goneAt < LINGER;
 }
 
+// Near a song's end the page asks more often, to hear of the next song sooner.
+function endingSoon() {
+  if (!song || song.paused || !song.duration) return false;
+  const left = song.duration - target();
+  return left < 6 && left > -15;
+}
+
+// stale says whether the host's player still reports the song the page has already moved on from.
+function stale(next) {
+  if (advanced && next && next.id === advanced.id && performance.now() - advanced.at < ADVANCED) return true;
+  if (!next || next.id !== (advanced && advanced.id)) advanced = null;
+  return false;
+}
+
+function queueNext(next) {
+  upcoming = next || null;
+  if (!stopped) precache(upcoming);
+  keepCached([song && song.id, upcoming && upcoming.id]);
+}
+
 function linkExpired() {
   show(null);
   over = true;
@@ -234,30 +321,29 @@ async function poll() {
     setNotify(!!state.notify);
     const next = state.song;
     if (next && !next.paused) next.positionMs += (performance.now() - started) / 2 * next.playbackRate;
-    if (!lingers(next)) show(next);
+    if (!stale(next) && !lingers(next)) {
+      show(next);
+      queueNext(state.next);
+    }
   } catch (e) {
     setState("Connection lost, retrying", true);
   }
-  setTimeout(poll, 2000);
+  setTimeout(poll, endingSoon() ? 500 : 2000);
 }
 
 audio.addEventListener("loadedmetadata", sync);
-audio.addEventListener("playing", () => {
-  if (!fromTop) return;
-  fromTop = false;
-  lag = Math.max(0, target() - offset - audio.currentTime);
-  if (lag > START) lag = 0; // it waited for Join: catch up with the host instead
-  sync();
-});
+audio.addEventListener("ended", sync);
 audio.addEventListener("error", () => {
   if (!song || over || !audio.getAttribute("src")) return;
   if (expired()) return linkExpired();
+  if (light) { lightFails = true; load(); return describe(); } // the original, streamed
   if (mode < MODES.length - 1) { mode++; load(); describe(); sync(); }
   else setState("This browser cannot play this song", true);
 });
 $("join").addEventListener("click", () => {
   blocked = false;
   $("joinbox").hidden = true;
+  if (song && !stopped && !audio.getAttribute("src")) load();
   startVisualiser();
   play(); // inside the click, so the browser allows sound from here on
   describe();
@@ -315,6 +401,11 @@ audio.addEventListener("playing", () => {
   renderHistory();
 });
 renderHistory();
+
+// ?cosmos opens the page in cosmos mode, once the music plays: until then, it may need Join.
+if (new URLSearchParams(location.search).has("cosmos")) {
+  audio.addEventListener("playing", () => { if (!vibing()) setVibe(true); }, { once: true });
+}
 
 poll();
 `

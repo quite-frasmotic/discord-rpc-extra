@@ -32,6 +32,7 @@ const (
 	playButtonKey           = "playbutton"
 	playButtonLabelKey      = "playbuttonlabel"
 	listenAlongKey          = "listenalong"
+	listenNextKey           = "listennext"
 	spotifyLinksKey         = "spotifylinks"
 	caaEnabledKey           = "caaenabled"
 	uguuEnabledKey          = "uguuenabled"
@@ -238,7 +239,9 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		act.Metadata = &activityMetadata{ButtonURLs: urls}
 	}
 
-	return rpc.sendActivity(clientID, input.Username, userToken, act)
+	err = rpc.sendActivity(clientID, input.Username, userToken, act)
+	tellNextSong(input.Username, input.Track.ID, input.Timestamp) // after: Discord should not wait for it
+	return err
 }
 
 func (p *discordPlugin) handleStopped(input scrobbler.PlaybackReportRequest) error {

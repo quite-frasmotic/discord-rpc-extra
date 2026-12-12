@@ -89,8 +89,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusOK, "ok")
 	case strings.HasPrefix(p, "/api/"):
 		s.handleAPI(w, r)
-	case r.Method != http.MethodGet && r.Method != http.MethodHead &&
-		!(r.Method == http.MethodPost && strings.HasPrefix(p, "/listen/") && (strings.HasSuffix(p, "/joined") || strings.HasSuffix(p, "/react"))):
+	case r.Method != http.MethodGet && r.Method != http.MethodHead && !(r.Method == http.MethodPost && listenPost(p)):
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/fonts/"):
 		serveFont(w, r, strings.TrimPrefix(p, "/fonts/"))
@@ -105,6 +104,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}
+}
+
+// listenPost says whether p is one of the listen along paths that take a POST.
+func listenPost(p string) bool {
+	if !strings.HasPrefix(p, "/listen/") {
+		return false
+	}
+	for _, action := range []string{"/joined", "/react", "/next"} {
+		if strings.HasSuffix(p, action) {
+			return true
+		}
+	}
+	return false
 }
 
 func text(w http.ResponseWriter, status int, body string) {

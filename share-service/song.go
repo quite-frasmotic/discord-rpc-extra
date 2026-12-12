@@ -157,14 +157,19 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 	}
 }
 
-// streamParams asks Navidrome for the original file or, with mode=flac or mode=mp3, a transcode for
-// browsers that cannot play the original. A transcode cannot be seeked, so it starts at offset seconds.
+// transcodes are the formats a page may ask for instead of the original, at their bit rates (kbps):
+// FLAC and MP3 for browsers that cannot play it, light AAC to start a big file sooner.
+var transcodes = map[string]string{"flac": "", "mp3": "320", "aac": "128"}
+
+// streamParams asks Navidrome for the original file or, with mode, a transcode. A transcode cannot
+// be seeked, so it starts at offset seconds.
 func streamParams(id string, q url.Values) url.Values {
 	params := url.Values{"id": {id}, "format": {"raw"}}
-	if mode := q.Get("mode"); mode == "flac" || mode == "mp3" {
+	mode := q.Get("mode")
+	if bitRate, ok := transcodes[mode]; ok {
 		params.Set("format", mode)
-		if mode == "mp3" {
-			params.Set("maxBitRate", "320")
+		if bitRate != "" {
+			params.Set("maxBitRate", bitRate)
 		}
 		if offset, err := strconv.Atoi(q.Get("offset")); err == nil && offset > 0 {
 			params.Set("timeOffset", strconv.Itoa(offset))

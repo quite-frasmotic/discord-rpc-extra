@@ -67,6 +67,14 @@ func TestListenAlong(t *testing.T) {
 	if got := f.streamed(); got.Get("format") != "mp3" || got.Get("maxBitRate") != "320" || got.Get("timeOffset") != "42" {
 		t.Errorf("transcode: %v", got)
 	}
+	do(listenLink("alice", "audio", exp, "&id=playing1&mode=aac&offset=7"), "")
+	if got := f.streamed(); got.Get("format") != "aac" || got.Get("maxBitRate") != "128" || got.Get("timeOffset") != "7" {
+		t.Errorf("light transcode: %v", got)
+	}
+	do(listenLink("alice", "audio", exp, "&id=playing1&mode=wav"), "")
+	if got := f.streamed(); got.Get("format") != "raw" {
+		t.Errorf("unknown mode: %v", got)
+	}
 
 	// Only what this user is playing is reachable.
 	for _, target := range []string{

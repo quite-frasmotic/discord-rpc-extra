@@ -174,11 +174,12 @@ Access the plugin configuration in Navidrome: **Settings > Plugins > Discord RPC
 #### Share Service URL / Secret
 
 - **What it does**: When both are set, clicking the artwork, track title or artist in Discord opens a song page for that track, served by the share service and valid for 24 hours. This replaces the Spotify links.
-- **How it works**: The plugin links to [discord-rpc-sharing](share-service/README.md) with signed URLs that expire after 24 hours; the service plays the track from Navidrome. The plugin itself makes no requests to the service.
+- **How it works**: The plugin links to [discord-rpc-sharing](share-service/README.md) with signed URLs that expire after 24 hours; the service plays the track from Navidrome. The plugin makes no other requests to the service, except to tell it your next song (see below).
 
 #### Play on Navidrome / Listen along buttons
 - **Play on Navidrome** (on by default): opens the same song page as clicking the activity. **Play button text** changes what it says (up to 32 characters, Discord's limit).
 - **Listen along** (off by default): opens a page that plays your current song from the same position and follows song changes and pauses. Anyone who can see your activity can listen. Links work for 24 hours, so turning this off does not revoke links already sent until they expire.
+- **Pre-load the next song for listeners** (on by default, shown with Listen along): the plugin tells the share service the song after the current one in your saved play queue, so listen along pages load it ahead and start it right as the current one ends. It needs a player that saves its play queue to Navidrome (such as Feishin or Symfonium; not the Navidrome web player). As the share service's address is yours to choose, the plugin asks to reach any host (`*`).
 
 #### Enable Spotify Link-through
 - **Default**: Disabled

@@ -40,14 +40,28 @@ and the expiry (24 hours).
 
 - Position and pause state come from `getNowPlaying`, so the player must report playback to
   Navidrome, and the service account must have access to the same libraries.
-- A song the host started in the last 8 seconds plays from its start, a few seconds behind them,
-  rather than jumping in where they are; the page hears of it up to a few seconds late.
+- The page learns of song changes up to a few seconds late, and jumps in where the host is, unless
+  it knew the song was coming: with the plugin's "Pre-load the next song for listeners" on, the
+  plugin tells the service (`POST /listen/<user>/next?current=&next=&exp=&sig=`, signed with
+  `next:<user>:<current>:<next>:<exp>`) the song after the current one in the host's saved play
+  queue. The page fetches it whole while the current one plays and starts it the moment the
+  current one ends, from the start, without waiting for the host's player to report it.
+- While the page waits for **Join**, it fetches the song playing whole, so it starts at once.
+- A song over 320 kbps that is not fetched yet starts as a 128 kbps AAC transcode, which plays
+  sooner, while the original is fetched whole; then the original takes over where the host is, with
+  a moment's gap. This needs an `aac` transcoding in Navidrome (one of its defaults); without one, the
+  original streams.
+- Near the end of a song the page asks what is playing every half second, rather than every 2,
+  so it hears of the next song sooner. Listeners share one `getNowPlaying` answer for 300 ms.
+- `?cosmos` on a listen along link (`/listen/<user>?exp=&sig=&cosmos`) opens the page in cosmos
+  mode once the music plays.
 - When the host's player stops reporting a song, the page keeps it for 4 seconds, as the next song
   usually follows: its title and artist stay, and what is left of it plays on.
 - Audio is the original file (`format=raw`), relayed through this service, so each listener costs
   that bandwidth twice (Navidrome to service, service to listener). If a browser cannot decode the
   file, it asks for FLAC, then 320 kbps MP3 (Navidrome may substitute its default format if one is not configured); transcoding needs ffmpeg on the Navidrome host.
-- Only the song being played (and, for a minute, the one before) can be streamed through a link.
+- Only the song being played (and, for a minute, the one before), and the one the plugin says is
+  next, can be streamed through a link.
   The Download buttons serve the original file of songs the user played in the last 24 hours
   (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
