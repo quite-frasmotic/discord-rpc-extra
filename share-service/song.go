@@ -111,7 +111,7 @@ func (s *Server) handleSong(w http.ResponseWriter, r *http.Request, rest string)
 		if isBot(r) {
 			tags = s.songTags(r, id, exp, sig)
 		} else if s.cfg.EmbedMode == "video" {
-			s.videos.start(id) // the visitor may post the link next
+			s.videos.start(id, "page visit") // the visitor may post the link next
 		}
 		servePage(w, s.songHTML, tags)
 		return

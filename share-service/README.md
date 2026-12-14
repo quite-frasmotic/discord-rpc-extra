@@ -108,9 +108,9 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
     for later links to it, up to `VIDEO_CACHE_MB` in all, the least recently used going first. A
     preview only offers a finished video: one still being made after `VIDEO_WAIT_SECONDS` (default
     4) would time out, so the preview shows the picture alone.
-    AAC, FLAC and Opus audio is copied as it is; other formats (MP3 included, which Discord plays
-    silent from an MP4), and copies over 100 MB, are encoded as AAC. Songs are cut at 10 minutes; a
-    video over 100 MB is not offered either.
+    AAC, MP3, FLAC and Opus audio is copied as it is; other formats, and copies over 100 MB, are
+    encoded as AAC, while the frames are drawn. Songs are cut at 10 minutes; a video over 100 MB is
+    not offered either.
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
     player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.

@@ -181,13 +181,16 @@ func TestPreviewTags(t *testing.T) {
 // given codec. With failCopy, copying the audio fails.
 func fakeFFmpeg(t *testing.T, fail bool, codec string, failCopy bool) {
 	dir := t.TempDir()
-	script := "#!/bin/sh\ncodec=\nfor last; do [ \"$prev\" = -c:a ] && codec=$last; prev=$last; done\n" +
+	// It writes "mp4 <audio codec>" to its output; muxing copies the codec of encoded audio.
+	script := "#!/bin/sh\ncodec= audio=\n" +
+		"for last; do case $prev in -c:a|-c) codec=$last;; -i) audio=$last;; esac; prev=$last; done\n" +
 		"[ \"$last\" = pipe:1 ] && { head -c 38400 /dev/zero; exit 0; }\n" +
 		"for a; do [ \"$a\" = pipe:0 ] && cat > /dev/null; done\n"
 	if failCopy {
-		script += "[ \"$codec\" = copy ] && exit 1\n"
+		script += "[ \"$codec\" = copy ] && [ \"$(cat \"$audio\")\" != \"mp4 aac\" ] && exit 1\n"
 	}
-	script += "echo mp4 $codec > \"$last\"\n"
+	script += "[ \"$codec\" = copy ] && [ \"$(cat \"$audio\" 2>/dev/null)\" = \"mp4 aac\" ] && codec=aac\n" +
+		"echo mp4 $codec > \"$last\"\n"
 	if fail {
 		script = "#!/bin/sh\necho broken >&2\nexit 1\n"
 	}
@@ -302,7 +305,7 @@ func TestPreviewModes(t *testing.T) {
 		codec    string
 		failCopy bool
 		want     string
-	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", false, "aac"}, {"opus", true, "aac"}} {
+	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", false, "copy"}, {"opus", true, "aac"}} {
 		fakeFFmpeg(t, false, c.codec, c.failCopy)
 		srv := newSrv("video")
 		query := strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
@@ -356,7 +359,7 @@ func TestVideosStartEarly(t *testing.T) {
 	if head := get(srv, "GET", page, "Discordbot/2.0").Body.String(); strings.Contains(head, "og:video") {
 		t.Error("a video being made was offered")
 	}
-	<-srv.videos.job("track1").done
+	<-srv.videos.job("track1", "test").done
 	if head := get(srv, "GET", page, "Discordbot/2.0").Body.String(); !strings.Contains(head, "og:video") {
 		t.Error("a finished video was not offered")
 	}
@@ -366,7 +369,7 @@ func TestVideosStartEarly(t *testing.T) {
 	if code, _ := call("GET", "/api/song?user=alice", "", "", map[string]string{"Authorization": "Bearer key"}); code != 200 || !started("playing1") {
 		t.Errorf("making a link did not start its video: %d", code)
 	}
-	<-srv.videos.job("playing1").done
+	<-srv.videos.job("playing1", "test").done
 }
 
 // Videos are kept while they fit, the most recently used first; earlier kinds and leftovers go.
@@ -393,7 +396,7 @@ func TestCleanVideos(t *testing.T) {
 	put("making-123/", 0, time.Minute)
 	put("leftover-456/", 0, time.Hour)
 	// Using a video keeps it.
-	if file, err := v.make("used"); err != nil || filepath.Base(file) != v.name("used") {
+	if file, err := v.make("used", "test"); err != nil || filepath.Base(file) != v.name("used") {
 		t.Fatalf("used: %s %v", file, err)
 	}
 	v.cleanVideos()

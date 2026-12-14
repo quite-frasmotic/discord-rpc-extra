@@ -91,8 +91,8 @@ func newVideoMaker(s *Server, dir string) *videoMaker {
 	return &videoMaker{s: s, dir: dir, space: space, slots: make(chan struct{}, videoJobs), jobs: map[string]*videoJob{}}
 }
 
-// job starts making the video of a song, or joins the job making it.
-func (v *videoMaker) job(id string) *videoJob {
+// job starts making the video of a song, for the reason why, or joins the job making it.
+func (v *videoMaker) job(id, why string) *videoJob {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if job, ok := v.jobs[id]; ok {
@@ -101,7 +101,7 @@ func (v *videoMaker) job(id string) *videoJob {
 	job := &videoJob{done: make(chan struct{})}
 	v.jobs[id] = job
 	go func() {
-		job.file, job.err = v.make(id)
+		job.file, job.err = v.make(id, why)
 		close(job.done)
 		forget := func() { v.mu.Lock(); delete(v.jobs, id); v.mu.Unlock() }
 		if job.err == nil {
@@ -116,15 +116,15 @@ func (v *videoMaker) job(id string) *videoJob {
 
 // start begins making the video of a song, if it is not made or being made, so it is ready by the
 // time a link to it is posted: when a link is made (api.go) and when someone opens the song page.
-func (v *videoMaker) start(id string) {
-	v.job(id)
+func (v *videoMaker) start(id, why string) {
+	v.job(id, why)
 }
 
 // ready starts the video and reports whether it is made, waiting up to wait for it. A video still
 // being made is not offered: bots give up on a video that takes too long, which leaves the
 // preview broken, so it shows the picture instead.
 func (v *videoMaker) ready(id string, wait time.Duration) bool {
-	job := v.job(id)
+	job := v.job(id, "preview")
 	select {
 	case <-job.done:
 		return job.err == nil
@@ -133,13 +133,14 @@ func (v *videoMaker) ready(id string, wait time.Duration) bool {
 	}
 }
 
-func (v *videoMaker) make(id string) (string, error) {
+func (v *videoMaker) make(id, why string) (string, error) {
 	file := filepath.Join(v.dir, v.name(id))
 	if _, err := os.Stat(file); err == nil {
 		now := time.Now()
 		os.Chtimes(file, now, now) // used: the cleaner keeps the most recently used
 		return file, nil
 	}
+	log.Printf("[%s] video started by %s", id, why)
 	v.slots <- struct{}{}
 	defer func() { <-v.slots }()
 	started := time.Now()
@@ -157,6 +158,7 @@ func (v *videoMaker) make(id string) (string, error) {
 		return "", err
 	}
 	downloaded := time.Now()
+	audio := newSongAudio(ctx, song, filepath.Join(work, "audio.m4a"))
 
 	moving := filepath.Join(work, "cosmos.mp4")
 	frames, err := v.renderCosmos(ctx, id, song, moving, videoMaxSeconds)
@@ -166,7 +168,7 @@ func (v *videoMaker) make(id string) (string, error) {
 	rendered := time.Now()
 
 	out := filepath.Join(work, "video.mp4")
-	size, audio, err := muxSong(ctx, moving, song, out, float64(frames)/videoFPS)
+	size, how, err := audio.mux(ctx, moving, out, float64(frames)/videoFPS)
 	if err != nil {
 		return "", err
 	}
@@ -179,21 +181,66 @@ func (v *videoMaker) make(id string) (string, error) {
 	v.cleanVideos()
 	log.Printf("[%s] video made in %d ms (download %d ms, %d frames in %d ms, mux %d ms), %d KB, audio %s", id,
 		time.Since(started).Milliseconds(), downloaded.Sub(started).Milliseconds(), frames,
-		rendered.Sub(downloaded).Milliseconds(), time.Since(rendered).Milliseconds(), size/1000, audio)
+		rendered.Sub(downloaded).Milliseconds(), time.Since(rendered).Milliseconds(), size/1000, how)
 	return file, nil
 }
 
-// muxSong puts the cosmos video and the song's audio together at out, and returns its size and
-// whether the audio was "copied" or made "aac". The audio is copied when players take it in an MP4
-// and it fits; otherwise (or if copying fails) it is encoded.
-func muxSong(ctx context.Context, video, song, out string, seconds float64) (int64, string, error) {
-	if copyCodecs[probeCodec(ctx, song)] && fileSize(video)+fileSize(song) <= videoMaxBytes {
-		if size, err := muxVideo(ctx, video, song, out, seconds, true); err == nil && size <= videoMaxBytes {
+// videoRoom is how much of videoMaxBytes the cosmos is allowed when the song's audio is copied.
+const videoRoom = 20 << 20
+
+// songAudio is the audio a video gets: the song's own when players take it in an MP4 and it
+// fits, or else AAC. The AAC is encoded while the frames are drawn, so it is ready for muxing.
+type songAudio struct {
+	song string
+	copy bool
+	aac  *aacEncoding // nil until needed
+}
+
+func newSongAudio(ctx context.Context, song, aac string) *songAudio {
+	a := &songAudio{song: song, copy: copyCodecs[probeCodec(ctx, song)] && fileSize(song) <= videoMaxBytes-videoRoom}
+	a.aac = &aacEncoding{file: aac, done: make(chan struct{})}
+	if !a.copy {
+		a.aac.start(ctx, song)
+	}
+	return a
+}
+
+// mux puts the cosmos video and the audio together at out, and returns its size and whether the
+// audio was "copied" or made "aac". If copying fails or does not fit, the audio is encoded.
+func (a *songAudio) mux(ctx context.Context, video, out string, seconds float64) (int64, string, error) {
+	if a.copy {
+		if size, err := muxVideo(ctx, video, a.song, out, seconds); err == nil && size <= videoMaxBytes {
 			return size, "copied", nil
 		}
+		a.aac.start(ctx, a.song)
 	}
-	size, err := muxVideo(ctx, video, song, out, seconds, false)
+	if err := a.aac.wait(); err != nil {
+		return 0, "", err
+	}
+	size, err := muxVideo(ctx, video, a.aac.file, out, seconds)
 	return size, "aac", err
+}
+
+// aacEncoding encodes a song's audio as AAC in the background.
+type aacEncoding struct {
+	file string
+	done chan struct{} // closed once err is set
+	err  error
+}
+
+func (e *aacEncoding) start(ctx context.Context, song string) {
+	go func() {
+		defer close(e.done)
+		cmd := ffmpeg(ctx, "-y", "-i", song, "-map", "0:a:0", "-t", fmt.Sprint(videoMaxSeconds),
+			"-c:a", "aac", "-b:a", videoBitrate, "-f", "mp4", e.file)
+		e.err = ffmpegError(cmd, cmd.Run())
+	}()
+}
+
+// wait waits for the encoding and says why it failed.
+func (e *aacEncoding) wait() error {
+	<-e.done
+	return e.err
 }
 
 // fileSize is the size of a file, or 0 if it cannot be read.
@@ -206,8 +253,8 @@ func fileSize(name string) int64 {
 }
 
 // copyCodecs are the audio codecs a video keeps as they are: those MP4 holds and browsers (and
-// Discord's apps) play from one. MP3 is not among them: Discord plays such a video silent.
-var copyCodecs = map[string]bool{"aac": true, "flac": true, "opus": true}
+// Discord's apps) play from one.
+var copyCodecs = map[string]bool{"aac": true, "mp3": true, "flac": true, "opus": true}
 
 // probeCodec names the codec of a file's first audio stream, or "" if ffprobe cannot tell.
 func probeCodec(ctx context.Context, file string) string {
@@ -387,25 +434,15 @@ func (p *framePipe) close() (int, error) {
 	return p.count, p.err
 }
 
-// muxVideo puts the cosmos video and the song's audio, copied or encoded as AAC, together at out,
-// as long as the video, and returns its size.
-func muxVideo(ctx context.Context, video, song, out string, seconds float64, copyAudio bool) (int64, error) {
-	audio := []string{"-c:a", "aac", "-b:a", videoBitrate}
-	if copyAudio {
-		audio = []string{"-c:a", "copy"}
-	}
-	args := []string{"-y", "-i", video, "-i", song, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"}
-	args = append(args, audio...)
-	args = append(args, "-t", strconv.FormatFloat(seconds, 'f', 2, 64), "-movflags", "+faststart", "-f", "mp4", out)
-	cmd := ffmpeg(ctx, args...)
+// muxVideo puts the cosmos video and audio together at out, both copied, as long as the video,
+// and returns its size.
+func muxVideo(ctx context.Context, video, audio, out string, seconds float64) (int64, error) {
+	cmd := ffmpeg(ctx, "-y", "-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+		"-t", strconv.FormatFloat(seconds, 'f', 2, 64), "-movflags", "+faststart", "-f", "mp4", out)
 	if err := ffmpegError(cmd, cmd.Run()); err != nil {
 		return 0, err
 	}
-	st, err := os.Stat(out)
-	if err != nil {
-		return 0, err
-	}
-	return st.Size(), nil
+	return fileSize(out), nil
 }
 
 // ffmpeg prepares an ffmpeg command that logs only errors, which ffmpegError reports.
@@ -457,7 +494,7 @@ func (s *Server) serveVideo(w http.ResponseWriter, r *http.Request, id string) {
 		text(w, http.StatusNotFound, "Not found")
 		return
 	}
-	job := s.videos.job(id)
+	job := s.videos.job(id, "video request")
 	select {
 	case <-job.done:
 	case <-r.Context().Done():
