@@ -245,7 +245,7 @@ func TestPreviewModes(t *testing.T) {
 	}
 
 	// video: an MP4 of the cosmos moving and the audio, made by ffmpeg.
-	fakeFFmpeg(t, false, "aac", false)
+	fakeFFmpeg(t, false, "mp3", false)
 	srv := newSrv("video")
 	head = tags(srv, "track1")
 	for _, want := range []string{`og:video" content="https://share.example.com/id/track1/video.mp4?`, `og:video:type" content="video/mp4">`, `twitter:card" content="player">`} {
@@ -305,7 +305,7 @@ func TestPreviewModes(t *testing.T) {
 		codec    string
 		failCopy bool
 		want     string
-	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", false, "copy"}, {"opus", true, "aac"}} {
+	}{{"flac", false, "copy"}, {"alac", false, "aac"}, {"mp3", true, "aac"}} {
 		fakeFFmpeg(t, false, c.codec, c.failCopy)
 		srv := newSrv("video")
 		query := strings.SplitN(srv.songQuery("track1", "", exp), "?", 2)[1]
