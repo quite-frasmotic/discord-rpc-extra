@@ -81,6 +81,14 @@ func main() {
 		}
 		videoCache = n << 20
 	}
+	var videoWait time.Duration
+	if secs := get("VIDEO_WAIT_SECONDS"); secs != "" {
+		n, err := strconv.ParseFloat(secs, 64)
+		if err != nil || n <= 0 {
+			log.Fatalf("VIDEO_WAIT_SECONDS must be a number of seconds, not %q", secs)
+		}
+		videoWait = time.Duration(n * float64(time.Second))
+	}
 	if mode == "video" {
 		if _, err := exec.LookPath("ffmpeg"); err != nil {
 			log.Fatal("EMBED_MODE=video needs ffmpeg")
@@ -94,7 +102,7 @@ func main() {
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
 			ListenWebhook: webhook, Mentions: mentions,
-			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, SiteName: get("SITE_NAME"), Theme: colours,
+			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, VideoWait: videoWait, SiteName: get("SITE_NAME"), Theme: colours,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

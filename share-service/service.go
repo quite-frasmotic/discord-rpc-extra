@@ -44,6 +44,7 @@ type config struct {
 	EmbedMode     string            // how song page previews offer the song: video, audio-video or audio (preview.go)
 	VideoDir      string            // where videos for previews are kept (video.go)
 	VideoCache    int64             // bytes they may take, or 0 for the default
+	VideoWait     time.Duration     // how long a preview waits for a video being made, or 0 for the default
 	SiteName      string            // what the listen page calls its link to the song page; optional
 	Theme         theme             // the pages' colours (theme.go); the zero theme is the default
 }

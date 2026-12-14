@@ -20,5 +20,6 @@ services:
       # EMBED_MODE: video                    # song link previews: video (default), audio-video or audio
       VIDEO_DIR: /videos                     # keep preview videos across restarts (with the volume below)
       # VIDEO_CACHE_MB: "2048"               # space they may take
+      # VIDEO_WAIT_SECONDS: "4"              # how long a preview waits for a video being made
     volumes:
       - ./videos:/videos

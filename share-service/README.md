@@ -106,10 +106,11 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
     the song page, so it is usually ready by the time the link is posted (about 2 seconds for four
     minutes on an Apple M-series Mac; allow longer on a small server). Each song's video is kept
     for later links to it, up to `VIDEO_CACHE_MB` in all, the least recently used going first. A
-    preview only offers a finished video: one still being made after 4 seconds would time out, so
-    the preview shows the picture alone.
-    AAC, MP3, FLAC and Opus audio is copied as it is; other formats, and copies over 50 MB, are
-    encoded as AAC. Songs are cut at 10 minutes; a video over 50 MB is not offered either.
+    preview only offers a finished video: one still being made after `VIDEO_WAIT_SECONDS` (default
+    4) would time out, so the preview shows the picture alone.
+    AAC, FLAC and Opus audio is copied as it is; other formats (MP3 included, which Discord plays
+    silent from an MP4), and copies over 100 MB, are encoded as AAC. Songs are cut at 10 minutes; a
+    video over 100 MB is not offered either.
   - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
     player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.
@@ -158,6 +159,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `SERVICE_URL` | optional: this service's public URL, for links the API makes |
    | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
    | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
+   | `VIDEO_WAIT_SECONDS` | optional: how long a preview waits for a video still being made before showing the picture instead, default `4` |
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
    | `ACCENT_COLOUR`, `BACKGROUND_COLOUR`, `TEXT_COLOUR`, `ERROR_COLOUR` | optional: the pages' colours as `#rrggbb`, by default `#03f807`, `#0b0e13`, `#e6edf3` and `#f85149`. Previews are drawn in the background and text colours, and Discord edges embeds with the accent |
    | `SITE_NAME` | optional: what the listen along page's "open in..." calls the song page, default `song page` |

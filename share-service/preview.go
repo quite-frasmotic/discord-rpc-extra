@@ -103,7 +103,7 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 	var media []metaTag
 	switch s.cfg.EmbedMode {
 	case "video":
-		if s.videos.ready(id, videoWait) {
+		if s.videos.ready(id, s.videoWait()) {
 			media = videoTags(page+"/video.mp4"+query, "video/mp4")
 		}
 	case "audio-video":

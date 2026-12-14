@@ -34,7 +34,7 @@ import (
 
 const (
 	videoMaxSeconds = 600              // longer songs are cut
-	videoMaxBytes   = 50 << 20         // larger videos are not offered (copied audio is then encoded)
+	videoMaxBytes   = 100 << 20        // larger videos are not offered (copied audio is then encoded)
 	videoBitrate    = "128k"           // of the audio
 	videoJobs       = 2                // videos made at once
 	videoTimeout    = 5 * time.Minute  // for fetching the song and making the video
@@ -43,8 +43,9 @@ const (
 
 // videoSuffix ends the name of each song's video. It changes when videos look different, so the
 // earlier ones are made again: ".mp4" had the still picture, ".cosmos.mp4" moved at 930x550,
-// ".cosmos2.mp4" took the galaxy's bass from the low mids too, ".cosmos3.mp4" had the pulsar.
-const videoSuffix = ".cosmos4.mp4"
+// ".cosmos2.mp4" took the galaxy's bass from the low mids too, ".cosmos3.mp4" had the pulsar,
+// ".cosmos4.mp4" copied MP3 audio, which Discord does not play.
+const videoSuffix = ".cosmos5.mp4"
 
 // name is the file name of a song's video, in the service's colours.
 func (v *videoMaker) name(id string) string { return id + "." + v.s.cfg.Theme.videoKey() + videoSuffix }
@@ -52,8 +53,9 @@ func (v *videoMaker) name(id string) string { return id + "." + v.s.cfg.Theme.vi
 // defaultVideoCache is how much space videos may take, unless VIDEO_CACHE_MB says otherwise.
 const defaultVideoCache = 2 << 30
 
-// videoWait is how long a bot's page request waits for a video being made.
-var videoWait = 4 * time.Second
+// defaultVideoWait is how long a bot's page request waits for a video being made, unless
+// VIDEO_WAIT_SECONDS says otherwise.
+const defaultVideoWait = 4 * time.Second
 
 // videoSize is the video's size: the sky in the video's font, made even for H.264.
 func videoSize() (int, int) {
@@ -154,29 +156,19 @@ func (v *videoMaker) make(id string) (string, error) {
 	if err := v.download(ctx, id, song); err != nil {
 		return "", err
 	}
+	downloaded := time.Now()
 
 	moving := filepath.Join(work, "cosmos.mp4")
 	frames, err := v.renderCosmos(ctx, id, song, moving, videoMaxSeconds)
 	if err != nil {
 		return "", err
 	}
-	seconds := float64(frames) / videoFPS
-	rendered := time.Since(started)
+	rendered := time.Now()
 
 	out := filepath.Join(work, "video.mp4")
-	// The song's audio as it is, when players take it in an MP4 and it fits. Otherwise (or if
-	// copying fails) it is made AAC.
-	audio := "aac"
-	var size int64
-	if copyCodecs[probeCodec(ctx, song)] {
-		if size, err = muxVideo(ctx, moving, song, out, seconds, true); err == nil && size <= videoMaxBytes {
-			audio = "copied"
-		}
-	}
-	if audio == "aac" {
-		if size, err = muxVideo(ctx, moving, song, out, seconds, false); err != nil {
-			return "", err
-		}
+	size, audio, err := muxSong(ctx, moving, song, out, float64(frames)/videoFPS)
+	if err != nil {
+		return "", err
 	}
 	if size > videoMaxBytes {
 		return "", fmt.Errorf("%.1f MB, over %d MB", float64(size)/1e6, videoMaxBytes>>20)
@@ -185,14 +177,37 @@ func (v *videoMaker) make(id string) (string, error) {
 		return "", err
 	}
 	v.cleanVideos()
-	log.Printf("[%s] video made in %d ms (%d frames in %d ms), %d KB, audio %s", id, time.Since(started).Milliseconds(),
-		frames, rendered.Milliseconds(), size/1000, audio)
+	log.Printf("[%s] video made in %d ms (download %d ms, %d frames in %d ms, mux %d ms), %d KB, audio %s", id,
+		time.Since(started).Milliseconds(), downloaded.Sub(started).Milliseconds(), frames,
+		rendered.Sub(downloaded).Milliseconds(), time.Since(rendered).Milliseconds(), size/1000, audio)
 	return file, nil
 }
 
+// muxSong puts the cosmos video and the song's audio together at out, and returns its size and
+// whether the audio was "copied" or made "aac". The audio is copied when players take it in an MP4
+// and it fits; otherwise (or if copying fails) it is encoded.
+func muxSong(ctx context.Context, video, song, out string, seconds float64) (int64, string, error) {
+	if copyCodecs[probeCodec(ctx, song)] && fileSize(video)+fileSize(song) <= videoMaxBytes {
+		if size, err := muxVideo(ctx, video, song, out, seconds, true); err == nil && size <= videoMaxBytes {
+			return size, "copied", nil
+		}
+	}
+	size, err := muxVideo(ctx, video, song, out, seconds, false)
+	return size, "aac", err
+}
+
+// fileSize is the size of a file, or 0 if it cannot be read.
+func fileSize(name string) int64 {
+	st, err := os.Stat(name)
+	if err != nil {
+		return 0
+	}
+	return st.Size()
+}
+
 // copyCodecs are the audio codecs a video keeps as they are: those MP4 holds and browsers (and
-// Discord's apps) play from one.
-var copyCodecs = map[string]bool{"aac": true, "mp3": true, "flac": true, "opus": true}
+// Discord's apps) play from one. MP3 is not among them: Discord plays such a video silent.
+var copyCodecs = map[string]bool{"aac": true, "flac": true, "opus": true}
 
 // probeCodec names the codec of a file's first audio stream, or "" if ffprobe cannot tell.
 func probeCodec(ctx context.Context, file string) string {
@@ -495,4 +510,12 @@ func (v *videoMaker) cleanVideos() {
 			os.Remove(filepath.Join(v.dir, info.Name()))
 		}
 	}
+}
+
+// videoWait is how long a bot's page request waits for a video being made.
+func (s *Server) videoWait() time.Duration {
+	if s.cfg.VideoWait > 0 {
+		return s.cfg.VideoWait
+	}
+	return defaultVideoWait
 }
