@@ -162,7 +162,7 @@ func TestPreviewTags(t *testing.T) {
 	page = get(srv, "GET", listenLink("alice", "", exp, ""), bot).Body.String()
 	for _, want := range []string{
 		`<meta property="og:site_name" content="flac/96khz/900kbps file">`,
-		`<meta property="og:title" content="Ärtist - Song/One">`,
+		`<meta property="og:title" content="Now playing: Ärtist - Song/One">`,
 		`<meta property="og:image" content="https://share.example.com/listen/alice/cosmos.png?exp=`,
 		`&amp;id=playing1">`,
 		`<link rel="alternate" type="application/json+oembed" href="https://share.example.com/listen/alice/oembed.json?exp=`,

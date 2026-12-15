@@ -210,7 +210,7 @@ func videoTags(src, mime string) []metaTag {
 }
 
 // listenTags describe a listen along page as a song preview is: the song's length and file at the
-// top, the invitation below it (as oEmbed's author line), the song as the title, and its cosmos
+// top, the invitation below it (as oEmbed's author line), "Now playing: <song>" as the title, and its cosmos
 // with "care to listen with me?" below. With nothing playing, the invitation is the title. The
 // picture's link names the song, so a later preview gets a new picture.
 func (s *Server) listenTags(r *http.Request, user, exp string) string {
@@ -227,7 +227,7 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 		id, song = e.ID, joinNonEmpty(" - ", e.Artist, e.Title)
 		tags = []metaTag{
 			{"property", "og:site_name", songDescription(e.songInfo)},
-			{"property", "og:title", song},
+			{"property", "og:title", "Now playing: " + song},
 		}
 		oEmbed = oEmbedLink(link + "/oembed.json" + query)
 	}

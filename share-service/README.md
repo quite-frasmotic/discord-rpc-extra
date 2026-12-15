@@ -95,7 +95,7 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 
 - **Listen along:** laid out as a song preview: the length and file of what they are playing at
   the top, "<user> has invited you to listen along with them" below it (an oEmbed author line,
-  `/listen/<user>/oembed.json`), the song as the title, and a picture of its cosmos with *care to
+  `/listen/<user>/oembed.json`), "Now playing: <artist> - <title>" as the title, and a picture of its cosmos with *care to
   listen with me?* below it. With nothing playing, the invitation is the title.
 - **Song pages:** the length and file at the top (e.g. `4:01 - flac/96khz/800kbps file`, as
   `og:site_name`, followed by "- preview below" when there is a video), artist and title, "<user> has shared a
