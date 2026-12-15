@@ -111,12 +111,10 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
     AAC, MP3, FLAC and Opus audio is copied as it is; other formats, and copies over 100 MB, are
     encoded as AAC, while the frames are drawn. Songs are cut at 10 minutes; a video over 100 MB is
     not offered either.
-  - `audio-video`: the original file as both `og:audio` and `og:video`, with the picture as the
-    player's first frame. Nothing to make, but Discord only documents MP4, WebM and MOV videos.
   - `audio`: the original file as `og:audio`. Discord does not play it.
 
-  Discord leaves out a video preview's description, so with a video (`video` and `audio-video`)
-  who shared it comes as an oEmbed author line (`/id/<trackId>/oembed.json`), which Discord
+  Discord leaves out a video preview's description, so with a video who shared it
+  comes as an oEmbed author line (`/id/<trackId>/oembed.json`), which Discord
   shows above the title.
 
   Try a link in Discord's [Embed Debugger](https://discord.com/developers/embeds).
@@ -157,7 +155,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `LISTEN_ADDR` | default `:8080` |
    | `API_KEY` | optional: turns on the HTTP API (see above) |
    | `SERVICE_URL` | optional: this service's public URL, for links the API makes |
-   | `EMBED_MODE` | optional: `video` (default, needs ffmpeg), `audio-video` or `audio` (see link previews) |
+   | `EMBED_MODE` | optional: `video` (default, needs ffmpeg) or `audio` (see link previews) |
    | `VIDEO_DIR` | optional: where preview videos are kept, by default in the temp folder; mount a volume there to keep them across restarts |
    | `VIDEO_WAIT_SECONDS` | optional: how long a preview waits for a video still being made before showing the picture instead, default `4` |
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |

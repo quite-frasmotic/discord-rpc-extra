@@ -81,9 +81,8 @@ func joinNonEmpty(sep string, parts ...string) string {
 // songTags describe a song page: the song, its cosmos and its audio, in one of fxdrome's modes
 // (EMBED_MODE):
 //
-//	video        an MP4 of the cosmos picture with the song's audio (video.go), which Discord plays
-//	audio-video  the audio file as og:audio and as og:video, with the picture as its first frame
-//	audio        the audio file as og:audio (Discord does not play it)
+//	video  an MP4 of the cosmos picture with the song's audio (video.go), which Discord plays
+//	audio  the audio file as og:audio (Discord does not play it)
 func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second) // bots give up after 10
 	defer cancel()
@@ -106,14 +105,12 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 		if s.videos.ready(id, s.videoWait()) {
 			media = videoTags(page+"/video.mp4"+query, "video/mp4")
 		}
-	case "audio-video":
-		media = append(audioTags(audio, audioType), videoTags(audio, audioType)...)
 	default:
 		media = audioTags(audio, audioType)
 	}
 	// The length and file go in the small line at the top, where a site's name would.
 	kind, card, oEmbed, top := "music.song", "summary_large_image", "", songDescription(info)
-	if (s.cfg.EmbedMode == "video" || s.cfg.EmbedMode == "audio-video") && media != nil {
+	if s.cfg.EmbedMode == "video" && media != nil {
 		kind, card = "video.other", "player"
 		top = joinNonEmpty(" - ", top, "preview below")
 		if shared != "" {

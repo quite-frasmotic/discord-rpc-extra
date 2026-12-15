@@ -11,8 +11,8 @@
 //	API_KEY               optional: turns on the HTTP API for Apple Shortcuts (api.go)
 //	SERVICE_URL           optional: this service's public URL, e.g. https://share.example.com;
 //	                      by default the API works it out from each request
-//	EMBED_MODE            how song page link previews offer the song: video (default; needs ffmpeg),
-//	                      audio-video or audio, as in fxdrome
+//	EMBED_MODE            how song page link previews offer the song: video (default; needs ffmpeg)
+//	                      or audio, as in fxdrome
 //	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 //	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
 //	SITE_NAME             optional: what the listen page calls its link to the song page
@@ -58,9 +58,9 @@ func main() {
 	switch mode {
 	case "":
 		mode = "video"
-	case "video", "audio-video", "audio":
+	case "video", "audio":
 	default:
-		log.Fatalf("EMBED_MODE must be video, audio-video or audio, not %q", mode)
+		log.Fatalf("EMBED_MODE must be video or audio, not %q", mode)
 	}
 	webhook := get("NOTIFY_WEBHOOK_URL")
 	if webhook != "" && !strings.HasPrefix(webhook, "https://") {

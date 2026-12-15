@@ -41,7 +41,7 @@ type config struct {
 	ServiceURL         string            // this service's public URL, for links the API hands out; optional
 	NotifyWebhook      string            // a Discord webhook told when someone joins a listen along (joined.go) or a preview is ready (previewready.go); optional
 	Mentions           map[string]string // Navidrome user to Discord user ID, mentioned in their notices
-	EmbedMode          string            // how song page previews offer the song: video, audio-video or audio (preview.go)
+	EmbedMode          string            // how song page previews offer the song: video or audio (preview.go)
 	VideoDir           string            // where videos for previews are kept (video.go)
 	VideoCache         int64             // bytes they may take, or 0 for the default
 	VideoWait          time.Duration     // how long a preview waits for a video being made, or 0 for the default

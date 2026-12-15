@@ -235,19 +235,10 @@ func TestPreviewModes(t *testing.T) {
 		return srv
 	}
 
-	// audio-video: the audio file as og:video too, played in a player with the picture first.
-	head := tags(newSrv("audio-video"), "track1")
-	for _, want := range []string{`og:audio" content="https://share.example.com/id/track1/audio?`, `og:video" content="https://share.example.com/id/track1/audio?`,
-		`og:video:type" content="audio/flac">`, `twitter:card" content="player">`, `og:type" content="video.other">`, `og:image" content="https://share.example.com/id/track1/cosmos.png?`} {
-		if !strings.Contains(head, want) {
-			t.Errorf("audio-video: no %s in\n%s", want, head)
-		}
-	}
-
 	// video: an MP4 of the cosmos moving and the audio, made by ffmpeg.
 	fakeFFmpeg(t, false, "mp3", false)
 	srv := newSrv("video")
-	head = tags(srv, "track1")
+	head := tags(srv, "track1")
 	for _, want := range []string{`og:video" content="https://share.example.com/id/track1/video.mp4?`, `og:video:type" content="video/mp4">`, `twitter:card" content="player">`} {
 		if !strings.Contains(head, want) {
 			t.Errorf("video: no %s in\n%s", want, head)
