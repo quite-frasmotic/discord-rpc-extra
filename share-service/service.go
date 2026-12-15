@@ -47,6 +47,7 @@ type config struct {
 	VideoWait     time.Duration     // how long a preview waits for a video being made, or 0 for the default
 	SiteName      string            // what the listen page calls its link to the song page; optional
 	Theme         theme             // the pages' colours (theme.go); the zero theme is the default
+	DisplayNames  bool              // call users by their Navidrome name in previews and notices (names.go)
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -64,6 +65,7 @@ type Server struct {
 	open    openLinks
 	joined  notices // listen along joins announced (joined.go)
 	reacted notices // and reactions
+	names   displayNames
 
 	accentGlow glowMaker // the accent colour's HDR light (hdrglow.go)
 }

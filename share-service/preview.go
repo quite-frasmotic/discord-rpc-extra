@@ -135,7 +135,7 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 // song with you (preview below)", or "".
 func (s *Server) sharedLine(ctx context.Context, id, exp, sig string) string {
 	if by := songSharer(s.cfg.Secret, id, exp, sig, s.playingUsers(ctx)); by != "" {
-		return by + " has shared a song with you (preview below)"
+		return s.displayName(ctx, by) + " has shared a song with you (preview below)"
 	}
 	return ""
 }
@@ -216,7 +216,7 @@ func (s *Server) listenTags(r *http.Request, user, exp string) string {
 	picture := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "/cosmos.png?exp=" + url.QueryEscape(exp) +
 		"&sig=" + listenSignature(s.cfg.Secret, user, exp) + "&id=" + url.QueryEscape(id)
 	tags := []metaTag{
-		{"property", "og:title", user + " has invited you to listen along with them"},
+		{"property", "og:title", s.displayName(r.Context(), user) + " has invited you to listen along with them"},
 		{"property", "og:description", song},
 	}
 	alt := joinNonEmpty(" ", "The visualiser's cosmos for", song) + `, and "care to listen with me?"`

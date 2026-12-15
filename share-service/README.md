@@ -165,6 +165,7 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `SITE_NAME` | optional: what the listen along page's "open in..." calls the song page, default `song page` |
    | `LISTEN_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
    | `LISTEN_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |
+   | `DISPLAY_NAMES` | optional: `true` calls users by their Navidrome name, not their username, in link previews and webhook notices. `NAVIDROME_USER` must be an admin to read the names; users without a name, or any failure, keep the username |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).
    To test changes on a VM first, `./dev-deploy.sh [compose dir]` builds an arm64 image, loads it on

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,6 +24,32 @@ type fakeNavidrome struct {
 	stream   url.Values // parameters of the last stream request
 	coverArt string     // id of the last getCoverArt request
 	getSongs atomic.Int32
+	userList atomic.Int32 // requests for Navidrome's own user list
+	notAdmin bool         // the service account may not list users
+}
+
+// serveNativeAPI answers Navidrome's own API (names.go), reporting whether the request was for it.
+func (f *fakeNavidrome) serveNativeAPI(w http.ResponseWriter, r *http.Request) bool {
+	switch r.URL.Path {
+	case "/auth/login":
+		var login struct{ Username, Password string }
+		json.NewDecoder(r.Body).Decode(&login)
+		if login.Username != "svc" || login.Password != "pw" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return true
+		}
+		w.Write([]byte(`{"token":"tok"}`))
+	case "/api/user":
+		f.userList.Add(1)
+		if r.Header.Get("X-ND-Authorization") != "Bearer tok" || f.notAdmin {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		w.Write([]byte(`[{"userName":"alice","name":"Alice A"},{"userName":"bob","name":""}]`))
+	default:
+		return false
+	}
+	return true
 }
 
 func (f *fakeNavidrome) streamed() url.Values {
@@ -32,6 +59,9 @@ func (f *fakeNavidrome) streamed() url.Values {
 }
 
 func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if f.serveNativeAPI(w, r) {
+		return
+	}
 	q := r.URL.Query()
 	sum := md5.Sum([]byte("pw" + q.Get("s")))
 	if q.Get("u") != "svc" || q.Get("t") != hex.EncodeToString(sum[:]) {

@@ -17,6 +17,7 @@ services:
       # SITE_NAME: song page                 # optional: the listen page's name for its song page link
       # LISTEN_WEBHOOK_URL: https://discord.com/api/webhooks/... # optional: tell a channel when someone listens along
       # LISTEN_WEBHOOK_MENTIONS: kira=123456789012345678 # optional: mention hosts in their notices
+      # DISPLAY_NAMES: "true"                # optional: Navidrome names, not usernames (NAVIDROME_USER must be an admin)
       # EMBED_MODE: video                    # song link previews: video (default), audio-video or audio
       VIDEO_DIR: /videos                     # keep preview videos across restarts (with the volume below)
       # VIDEO_CACHE_MB: "2048"               # space they may take
