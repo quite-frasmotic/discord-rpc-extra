@@ -99,7 +99,7 @@
         "shareserviceurl": {
           "type": "string",
           "title": "Share Service URL",
-          "description": "Base URL of the discord-rpc-sharing service (see share-service/README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity opens a page that plays the track, valid for 24 hours. Takes priority over Spotify links.",
+          "description": "Base URL of the discord-rpc-sharing service (see README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity opens a page that plays the track, valid for 24 hours. Takes priority over Spotify links.",
           "format": "uri"
         },
         "sharesecret": {
