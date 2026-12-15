@@ -93,8 +93,10 @@ and the expiry (24 hours).
 When a link is posted in Discord (or Slack, Telegram and other apps whose bots fetch previews), the
 bot gets the page with Open Graph tags. People opening the link get the page as before.
 
-- **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
-  with *care to listen with me?* below it.
+- **Listen along:** laid out as a song preview: the length and file of what they are playing at
+  the top, "<user> has invited you to listen along with them" below it (an oEmbed author line,
+  `/listen/<user>/oembed.json`), the song as the title, and a picture of its cosmos with *care to
+  listen with me?* below it. With nothing playing, the invitation is the title.
 - **Song pages:** the length and file at the top (e.g. `4:01 - flac/96khz/800kbps file`, as
   `og:site_name`, followed by "- preview below" when there is a video), artist and title, "<user> has shared a
   song with you" when the preview can tell who shared it, the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:

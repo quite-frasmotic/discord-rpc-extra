@@ -49,9 +49,8 @@ func TestDisplayNamesInPreviews(t *testing.T) {
 	srv, _ := setup(t, &fakeNavidrome{})
 	srv.cfg.DisplayNames = true
 	exp := time.Now().Add(time.Hour).Unix()
-	page := get(srv, "GET", listenLink("alice", "", exp, ""), "Discordbot/2.0").Body.String()
-	if want := `og:title" content="Alice A has invited you`; !strings.Contains(page, want) {
-		t.Errorf("listen page: no %s", want)
+	if got := srv.inviteLine(context.Background(), "alice"); got != "Alice A has invited you to listen along with them" {
+		t.Errorf("invitation: %q", got)
 	}
 	q, _ := url.ParseQuery(strings.SplitN(srv.songQuery("track1", "alice", exp), "?", 2)[1])
 	if got := srv.sharedLine(context.Background(), "track1", q.Get("exp"), q.Get("sig")); !strings.HasPrefix(got, "Alice A has shared") {

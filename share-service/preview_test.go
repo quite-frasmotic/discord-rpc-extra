@@ -157,21 +157,30 @@ func TestPreviewTags(t *testing.T) {
 		t.Error("the tags changed the page")
 	}
 
-	// The listen along page names what is playing, and its picture is that song's.
+	// The listen along page is laid out as a song's: the file at the top, the invitation as
+	// oEmbed's author line, and what is playing as the title; its picture is that song's.
 	page = get(srv, "GET", listenLink("alice", "", exp, ""), bot).Body.String()
 	for _, want := range []string{
-		`<meta property="og:title" content="alice has invited you to listen along with them">`,
-		`<meta property="og:description" content="Ärtist - Song/One">`,
+		`<meta property="og:site_name" content="flac/96khz/900kbps file">`,
+		`<meta property="og:title" content="Ärtist - Song/One">`,
 		`<meta property="og:image" content="https://share.example.com/listen/alice/cosmos.png?exp=`,
 		`&amp;id=playing1">`,
+		`<link rel="alternate" type="application/json+oembed" href="https://share.example.com/listen/alice/oembed.json?exp=`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("listen page: no %s", want)
 		}
 	}
-	// Nobody playing: still a preview, with the sky the page starts with.
+	var answer map[string]string
+	json.Unmarshal(get(srv, "GET", listenLink("alice", "oembed.json", exp, ""), "").Body.Bytes(), &answer)
+	if got := answer["author_name"]; got != "alice has invited you to listen along with them" {
+		t.Errorf("listen oembed author: %q", got)
+	}
+	// Nobody playing: still a preview, with the sky the page starts with, and the invitation as
+	// its title.
 	page = get(srv, "GET", listenLink("carol", "", exp, ""), bot).Body.String()
-	if !strings.Contains(page, `&amp;id=">`) || strings.Contains(page, "og:description") {
+	if !strings.Contains(page, `&amp;id=">`) || !strings.Contains(page, `og:title" content="carol has invited you`) ||
+		strings.Contains(page, "oembed") || strings.Contains(page, "og:site_name") {
 		t.Errorf("listen page, nothing playing: %s", page[:strings.Index(page, "<title>")])
 	}
 }

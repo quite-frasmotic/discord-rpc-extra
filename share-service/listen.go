@@ -6,6 +6,7 @@
 //	/listen/<user>/art?...&id=      its cover art
 //	/listen/<user>/download?...&id= the original file, as a download
 //	/listen/<user>/cosmos.png?...&id= a picture for link previews (preview.go)
+//	/listen/<user>/oembed.json?...  the preview's invitation, above the title (preview.go)
 //	/listen/<user>/next?...         the plugin says what the user plays next (nextsong.go)
 package main
 
@@ -194,6 +195,8 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, rest strin
 			tags = s.listenTags(r, user, exp)
 		}
 		servePage(w, s.listenHTML, tags)
+	case "oembed.json":
+		serveOEmbedAuthor(w, s.inviteLine(r.Context(), user))
 	case "cosmos.png":
 		// Any song's: the picture shows nothing but its sky.
 		id := q.Get("id")

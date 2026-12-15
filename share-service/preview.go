@@ -115,8 +115,7 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 		top = joinNonEmpty(" - ", top, "preview below")
 		if shared != "" {
 			// Discord leaves out a video's description, so it comes as oEmbed's author line instead.
-			oEmbed = fmt.Sprintf("<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\">\n",
-				html.EscapeString(page+"/oembed.json"+query))
+			oEmbed = oEmbedLink(page + "/oembed.json" + query)
 		}
 	}
 	tags := []metaTag{
@@ -151,15 +150,25 @@ func songDescription(info songInfo) string {
 	return joinNonEmpty(" - ", length, file)
 }
 
-// serveOEmbed gives a video preview its description, who shared it, as the oEmbed author line
-// Discord shows above the title.
+// oEmbedLink points a preview at its oEmbed answer, which gives the line Discord shows between
+// the top line and the title.
+func oEmbedLink(href string) string {
+	return fmt.Sprintf("<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\">\n", html.EscapeString(href))
+}
+
+// serveOEmbed gives a video preview its description, who shared it, as the oEmbed author line.
 func (s *Server) serveOEmbed(w http.ResponseWriter, r *http.Request, id, exp, sig string) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+	serveOEmbedAuthor(w, s.sharedLine(ctx, id, exp, sig))
+}
+
+// serveOEmbedAuthor answers an oEmbed request with author as the author line, if any.
+func serveOEmbedAuthor(w http.ResponseWriter, author string) {
 	w.Header().Set("Content-Type", "application/json")
 	answer := map[string]string{"version": "1.0", "type": "link"}
-	if shared := s.sharedLine(ctx, id, exp, sig); shared != "" {
-		answer["author_name"] = shared
+	if author != "" {
+		answer["author_name"] = author
 	}
 	json.NewEncoder(w).Encode(answer)
 }
@@ -200,25 +209,36 @@ func videoTags(src, mime string) []metaTag {
 	}
 }
 
-// listenTags describe a listen along page: what the user is playing, and its cosmos with an
-// invitation below. The picture's link names the song, so a later preview gets a new picture.
+// listenTags describe a listen along page as a song preview is: the song's length and file at the
+// top, the invitation below it (as oEmbed's author line), the song as the title, and its cosmos
+// with "care to listen with me?" below. With nothing playing, the invitation is the title. The
+// picture's link names the song, so a later preview gets a new picture.
 func (s *Server) listenTags(r *http.Request, user, exp string) string {
 	e, err := s.current(r.Context(), user)
 	if err != nil {
 		log.Printf("[listen %s] preview: %v", user, err)
 	}
-	id, song := "", ""
+	link := s.selfURL(r) + "/listen/" + url.PathEscape(user)
+	query := "?exp=" + url.QueryEscape(exp) + "&sig=" + listenSignature(s.cfg.Secret, user, exp)
+	invite := s.inviteLine(r.Context(), user)
+	id, song, oEmbed := "", "", ""
+	tags := []metaTag{{"property", "og:title", invite}}
 	if e != nil {
 		id, song = e.ID, joinNonEmpty(" - ", e.Artist, e.Title)
-	}
-	picture := s.selfURL(r) + "/listen/" + url.PathEscape(user) + "/cosmos.png?exp=" + url.QueryEscape(exp) +
-		"&sig=" + listenSignature(s.cfg.Secret, user, exp) + "&id=" + url.QueryEscape(id)
-	tags := []metaTag{
-		{"property", "og:title", s.displayName(r.Context(), user) + " has invited you to listen along with them"},
-		{"property", "og:description", song},
+		tags = []metaTag{
+			{"property", "og:site_name", songDescription(e.songInfo)},
+			{"property", "og:title", song},
+		}
+		oEmbed = oEmbedLink(link + "/oembed.json" + query)
 	}
 	alt := joinNonEmpty(" ", "The visualiser's cosmos for", song) + `, and "care to listen with me?"`
-	return headTags(append(tags, s.pictureTags(picture, true, alt, "summary_large_image")...))
+	picture := link + "/cosmos.png" + query + "&id=" + url.QueryEscape(id)
+	return headTags(append(tags, s.pictureTags(picture, true, alt, "summary_large_image")...)) + oEmbed
+}
+
+// inviteLine is a listen along preview's invitation: "kira has invited you to listen along with them".
+func (s *Server) inviteLine(ctx context.Context, user string) string {
+	return s.displayName(ctx, user) + " has invited you to listen along with them"
 }
 
 // servePreview sends the cosmos picture of a song (the empty ID gives the sky the page starts with).
