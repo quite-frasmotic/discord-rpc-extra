@@ -111,19 +111,20 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 	default:
 		media = audioTags(audio, audioType)
 	}
-	kind, card, oEmbed := "music.song", "summary_large_image", ""
+	// The length and file go in the small line at the top, where a site's name would.
+	kind, card, oEmbed, top := "music.song", "summary_large_image", "", songDescription(info)
 	if (s.cfg.EmbedMode == "video" || s.cfg.EmbedMode == "audio-video") && media != nil {
 		kind, card = "video.other", "player"
+		top = joinNonEmpty(" - ", top, "preview below")
 		if shared != "" {
 			// Discord leaves out a video's description, so it comes as oEmbed's author line instead.
 			oEmbed = fmt.Sprintf("<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\">\n",
 				html.EscapeString(page+"/oembed.json"+query))
 		}
 	}
-	// The length and file go in the small line at the top, where a site's name would.
 	tags := []metaTag{
 		{"property", "og:type", kind},
-		{"property", "og:site_name", songDescription(info)},
+		{"property", "og:site_name", top},
 		{"property", "og:title", song},
 		{"property", "og:description", shared},
 	}
@@ -132,10 +133,10 @@ func (s *Server) songTags(r *http.Request, id, exp, sig string) string {
 }
 
 // sharedLine says who shared a song link, when one of the users playing did: "kira has shared a
-// song with you (preview below)", or "".
+// song with you", or "".
 func (s *Server) sharedLine(ctx context.Context, id, exp, sig string) string {
 	if by := songSharer(s.cfg.Secret, id, exp, sig, s.playingUsers(ctx)); by != "" {
-		return s.displayName(ctx, by) + " has shared a song with you (preview below)"
+		return s.displayName(ctx, by) + " has shared a song with you"
 	}
 	return ""
 }

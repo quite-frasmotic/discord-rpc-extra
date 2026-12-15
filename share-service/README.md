@@ -96,8 +96,8 @@ bot gets the page with Open Graph tags. People opening the link get the page as 
 - **Listen along:** "<user> has invited you to listen along with them", what they are playing, and a picture of that song's cosmos
   with *care to listen with me?* below it.
 - **Song pages:** the length and file at the top (e.g. `4:01 - flac/96khz/800kbps file`, as
-  `og:site_name`), artist and title, "<user> has shared a song with you (preview below)" when the
-  preview can tell who shared it, the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
+  `og:site_name`, followed by "- preview below" when there is a video), artist and title, "<user> has shared a
+  song with you" when the preview can tell who shared it, the song's cosmos, and the song in one of fxdrome's modes, set with `EMBED_MODE`:
   - `video` (default): an MP4 of the song's cosmos moving to its music, as the page's visualiser
     does, from the big bang as the song starts to the wave running back in after it ends, with the
     song's audio, at 620x366 (Discord shows it smaller still). The service hears the song as the

@@ -261,9 +261,9 @@ func TestPreviewModes(t *testing.T) {
 	head = tags(srv, "track1", "alice")
 	shared := strings.SplitN(srv.songQuery("track1", "alice", exp), "?", 2)[1]
 	for _, want := range []string{
-		`og:site_name" content="3:00 - flac/96khz/900kbps file">`,
+		`og:site_name" content="3:00 - flac/96khz/900kbps file - preview below">`,
 		`og:title" content="Test Artist - Test Song">`,
-		`og:description" content="alice has shared a song with you (preview below)">`,
+		`og:description" content="alice has shared a song with you">`,
 		`<link rel="alternate" type="application/json+oembed" href="https://share.example.com/id/track1/oembed.json?` + html.EscapeString(shared) + `">`,
 	} {
 		if !strings.Contains(head, want) {
@@ -278,7 +278,7 @@ func TestPreviewModes(t *testing.T) {
 		}
 		return answer
 	}
-	if got := oEmbed(shared)["author_name"]; got != "alice has shared a song with you (preview below)" {
+	if got := oEmbed(shared)["author_name"]; got != "alice has shared a song with you" {
 		t.Errorf("oembed author: %q", got)
 	}
 	// Shared by someone not playing: no line, and no oEmbed.
