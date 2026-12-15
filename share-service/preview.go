@@ -242,6 +242,7 @@ const (
 	cosmosPoints           = " .:+*oO@"
 	glyphPad               = 4  // room around each glyph in the glyph images
 	captionGap             = 24 // between the sky and the caption
+	captionMargin          = 44 // below the caption
 	captionOpacity         = 140
 	skyGlyphs              = ".:+*oO@-|\\/" // in the glyph image: the points, then the big bang's rays
 )
@@ -285,9 +286,14 @@ func loadGlyphs(name string) *image.Gray {
 func previewSize(caption bool) (int, int) {
 	w, h := pictureFont.size()
 	if caption {
-		h += captionGap + captionGlyphs.Rect.Dy() - 2*glyphPad
+		h = captionTop() + captionGlyphs.Rect.Dy() - glyphPad + captionMargin
 	}
 	return w, h
+}
+
+// captionTop is where the caption's glyph image goes in a picture.
+func captionTop() int {
+	return pictureFont.margin + cosmosRows*pictureFont.cellH + captionGap - glyphPad
 }
 
 // How loud each band is in a picture: the music in full swing.
@@ -321,8 +327,7 @@ func drawPreview(id string, caption bool, palette color.Palette) *image.Paletted
 	img := image.NewPaletted(image.Rect(0, 0, w, h), palette)
 	drawSky(img, pictureFont, previewSky(newSky(id)))
 	if caption {
-		top := pictureFont.margin + cosmosRows*pictureFont.cellH + captionGap - glyphPad
-		ink(img, captionGlyphs, captionGlyphs.Rect, (w-captionGlyphs.Rect.Dx())/2, top, captionOpacity)
+		ink(img, captionGlyphs, captionGlyphs.Rect, (w-captionGlyphs.Rect.Dx())/2, captionTop(), captionOpacity)
 	}
 	return img
 }

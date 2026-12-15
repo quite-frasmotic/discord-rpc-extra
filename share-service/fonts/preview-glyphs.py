@@ -5,7 +5,7 @@ preview-points.png   the visualiser's points ".:+*oO@", then the big bang's rays
                      30px JetBrains Mono, side by side, each in an 18 by 33 pixel cell (0.6em by
                      1.1em, as on the page) with 4 pixels of room around it, for pictures
 video-points.png     the same in 20px, in 12 by 22 pixel cells, for videos
-preview-caption.png  "care to listen with me?" in 24px Hactor Italic, with 4 pixels around it
+preview-caption.png  "care to listen with me?" in 27px Hactor Italic, with 4 pixels around it
 
 White on black: each pixel is how much of it the glyph covers. Needs Pillow (pip install pillow).
 """
@@ -28,7 +28,7 @@ for name, size, cell_w, cell_h in [("preview-points.png", 30, 18, 33), ("video-p
         draw.text((i * (cell_w + 2 * PAD) + PAD, PAD + baseline), point, font=mono, fill=255, anchor="ls")
     points.save(HERE / name, optimize=True)
 
-hactor = ImageFont.truetype(HERE / "Hactor-Italic.woff2", 24)
+hactor = ImageFont.truetype(HERE / "Hactor-Italic.woff2", 27)
 text = "care to listen with me?"
 left, top, right, bottom = hactor.getbbox(text, anchor="ls")
 caption = Image.new("L", (right - left + 2 * PAD, bottom - top + 2 * PAD))
