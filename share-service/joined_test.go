@@ -71,7 +71,7 @@ func TestListenNotices(t *testing.T) {
 		t.Fatalf("no webhook: %d", code)
 	}
 
-	srv.cfg.ListenWebhook = hook.URL
+	srv.cfg.NotifyWebhook = hook.URL
 	srv.cfg.Mentions = map[string]string{"alice": "123456789012345678"}
 	if !state() {
 		t.Error("the page is not told about notices")

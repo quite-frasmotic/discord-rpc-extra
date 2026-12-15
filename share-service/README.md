@@ -65,13 +65,13 @@ and the expiry (24 hours).
   The Download buttons serve the original file of songs the user played in the last 24 hours
   (while someone had the page open).
 - Browsers may require a click on **Join** before playing sound.
-- With `LISTEN_WEBHOOK_URL` set, a Discord channel hears from listeners. The page waits for **Join**,
+- With `NOTIFY_WEBHOOK_URL` set, a Discord channel hears from listeners. The page waits for **Join**,
   which has a box for an optional name ("lets the host know you're listening!"), and the channel is
   told "🎧 Sam joined <user>'s listen along: <artist> - <title>" (or "Someone") once the audio
   starts. Then a button beside Pause sends 🔥, ❤️, ❓ or ⏭ about the song playing ("🔥 Sam thinks
   this is fire (<artist> - <title>)"), sweeping the emoji's shape over the visualiser, then letting the visualiser back, or
   with "..." a message of up to 50 characters ("💬 Sam: <message>"). Names are whatever the
-  listener types: nobody signs in. With `LISTEN_WEBHOOK_MENTIONS`, the host's Discord account is
+  listener types: nobody signs in. With `NOTIFY_WEBHOOK_MENTIONS`, the host's Discord account is
   mentioned in each notice, and a join reads "joined your listen along". A visitor is
   announced once a minute and may react every second.
 - The page uses the [Hactor](https://github.com/dqisme/Hactor) font (MIT licence,
@@ -163,8 +163,9 @@ Clipboard**), or `message` → **Show Notification**. For the song page, use `/a
    | `VIDEO_CACHE_MB` | optional: how much space preview videos may take, default `2048` (about 55 four-minute songs with FLAC audio, or 150 with 320 kbps MP3) |
    | `ACCENT_COLOUR`, `BACKGROUND_COLOUR`, `TEXT_COLOUR`, `ERROR_COLOUR` | optional: the pages' colours as `#rrggbb`, by default `#03f807`, `#0b0e13`, `#e6edf3` and `#f85149`. Previews are drawn in the background and text colours, and Discord edges embeds with the accent |
    | `SITE_NAME` | optional: what the listen along page's "open in..." calls the song page, default `song page` |
-   | `LISTEN_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
-   | `LISTEN_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |
+   | `NOTIFY_WEBHOOK_URL` | optional: a Discord webhook (channel settings, Integrations, Webhooks) told when someone joins a listen along, and of their reactions |
+   | `NOTIFY_WEBHOOK_MENTIONS` | optional: hosts to mention in their notices, as `navidromeuser=discorduserid,...` (copy a user ID with Developer Mode on) |
+   | `NOTIFY_PREVIEW_READY` | optional: `true` tells the `NOTIFY_WEBHOOK_URL` channel when the video preview of a song link made by the API is ready to post, mentioning the user if `NOTIFY_WEBHOOK_MENTIONS` names them. Needs `EMBED_MODE=video` |
    | `DISPLAY_NAMES` | optional: `true` calls users by their Navidrome name, not their username, in link previews and webhook notices. `NAVIDROME_USER` must be an admin to read the names; users without a name, or any failure, keep the username |
 
    The image is built by CI: `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `compose.yaml`).

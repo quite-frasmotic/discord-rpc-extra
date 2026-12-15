@@ -36,18 +36,19 @@ func (s *Server) linkExpired(exp string) bool {
 }
 
 type config struct {
-	Secret        string
-	APIKey        string            // enables the HTTP API (api.go) when set
-	ServiceURL    string            // this service's public URL, for links the API hands out; optional
-	ListenWebhook string            // a Discord webhook told when someone joins a listen along (joined.go); optional
-	Mentions      map[string]string // Navidrome user to Discord user ID, mentioned in their notices
-	EmbedMode     string            // how song page previews offer the song: video, audio-video or audio (preview.go)
-	VideoDir      string            // where videos for previews are kept (video.go)
-	VideoCache    int64             // bytes they may take, or 0 for the default
-	VideoWait     time.Duration     // how long a preview waits for a video being made, or 0 for the default
-	SiteName      string            // what the listen page calls its link to the song page; optional
-	Theme         theme             // the pages' colours (theme.go); the zero theme is the default
-	DisplayNames  bool              // call users by their Navidrome name in previews and notices (names.go)
+	Secret             string
+	APIKey             string            // enables the HTTP API (api.go) when set
+	ServiceURL         string            // this service's public URL, for links the API hands out; optional
+	NotifyWebhook      string            // a Discord webhook told when someone joins a listen along (joined.go) or a preview is ready (previewready.go); optional
+	Mentions           map[string]string // Navidrome user to Discord user ID, mentioned in their notices
+	EmbedMode          string            // how song page previews offer the song: video, audio-video or audio (preview.go)
+	VideoDir           string            // where videos for previews are kept (video.go)
+	VideoCache         int64             // bytes they may take, or 0 for the default
+	VideoWait          time.Duration     // how long a preview waits for a video being made, or 0 for the default
+	SiteName           string            // what the listen page calls its link to the song page; optional
+	Theme              theme             // the pages' colours (theme.go); the zero theme is the default
+	DisplayNames       bool              // call users by their Navidrome name in previews and notices (names.go)
+	NotifyPreviewReady bool              // tell the webhook when an API song link's video is made (previewready.go)
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).

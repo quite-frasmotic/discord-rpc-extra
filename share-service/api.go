@@ -97,11 +97,14 @@ func (s *Server) handleSongLink(w http.ResponseWriter, r *http.Request) {
 		apiJSON(w, http.StatusNotFound, apiError(user+" is not playing anything"))
 		return
 	}
-	if s.cfg.EmbedMode == "video" {
-		s.videos.start(song.ID, "API link") // the link's preview, ready by the time it is posted
-	}
 	expires := s.now().Add(linkTTL).Unix()
 	link := s.selfURL(r) + "/id/" + s.songQuery(song.ID, user, expires)
+	if s.cfg.EmbedMode == "video" {
+		s.videos.start(song.ID, "API link") // the link's preview, ready by the time it is posted
+		if s.cfg.NotifyPreviewReady {
+			go s.announcePreview(user, link, song.songInfo)
+		}
+	}
 	apiJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"url":     link,

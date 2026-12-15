@@ -1,7 +1,7 @@
 package main
 
-// Listen along notices: with LISTEN_WEBHOOK_URL set, a Discord webhook is told when someone joins a
-// listen along, and when they react to a song or send the host a message. LISTEN_WEBHOOK_MENTIONS
+// Listen along notices: with NOTIFY_WEBHOOK_URL set, a Discord webhook is told when someone joins a
+// listen along, and when they react to a song or send the host a message. NOTIFY_WEBHOOK_MENTIONS
 // maps Navidrome users to Discord user IDs, so the host is mentioned.
 //
 //	POST /listen/<user>/joined?exp=&sig=   {"visitor": "<hex>", "name": "..."}  when the audio starts
@@ -87,7 +87,7 @@ func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request, user strin
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
-	if s.cfg.ListenWebhook == "" {
+	if s.cfg.NotifyWebhook == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -160,8 +160,8 @@ func oneLine(s string, max int) string {
 	return s
 }
 
-// notifyWebhook posts message to the listen along webhook, mentioning user's Discord account if
-// LISTEN_WEBHOOK_MENTIONS names it. Nobody else can be mentioned.
+// notifyWebhook posts message to the notify webhook, mentioning user's Discord account if
+// NOTIFY_WEBHOOK_MENTIONS names it. Nobody else can be mentioned.
 func (s *Server) notifyWebhook(user, message string) {
 	mentions := map[string]any{"parse": []string{}}
 	if id := s.cfg.Mentions[user]; id != "" {
@@ -171,7 +171,7 @@ func (s *Server) notifyWebhook(user, message string) {
 	body, _ := json.Marshal(map[string]any{"content": message, "allowed_mentions": mentions})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.ListenWebhook, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.NotifyWebhook, bytes.NewReader(body))
 	if err != nil {
 		log.Printf("[listen %s] webhook: %v", user, err)
 		return
@@ -188,7 +188,7 @@ func (s *Server) notifyWebhook(user, message string) {
 	}
 }
 
-// parseMentions reads LISTEN_WEBHOOK_MENTIONS: "navidromeuser=discordid,other=id".
+// parseMentions reads NOTIFY_WEBHOOK_MENTIONS: "navidromeuser=discordid,other=id".
 func parseMentions(s string) (map[string]string, error) {
 	m := map[string]string{}
 	for _, pair := range strings.Split(s, ",") {

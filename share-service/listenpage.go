@@ -2,7 +2,7 @@ package main
 
 // The listen along page's own parts; see pages.go for the rest. It tries to start playing by
 // itself and shows a Join button if the browser refuses. When the service tells the host about
-// listeners (LISTEN_WEBHOOK_URL), it always waits for Join, which has a box for the listener's name,
+// listeners (NOTIFY_WEBHOOK_URL), it always waits for Join, which has a box for the listener's name,
 // and then offers reactions and a message to send the host.
 
 const listenStyle = `summary { font-weight: 700; margin-top: 3rem; cursor: pointer; list-style: none; text-align: center; text-transform: lowercase; }
@@ -142,7 +142,7 @@ function startLight() {
   }, () => {});
 }
 
-// Telling the host: once the visitor has joined, and when they react (LISTEN_WEBHOOK_URL).
+// Telling the host: once the visitor has joined, and when they react (NOTIFY_WEBHOOK_URL).
 let notify = null; // whether the service tells the host, once the first state says
 let joined = false;
 const visitor = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");

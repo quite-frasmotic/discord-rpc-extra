@@ -16,6 +16,8 @@
 //	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 //	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
 //	SITE_NAME             optional: what the listen page calls its link to the song page
+//	NOTIFY_PREVIEW_READY  optional: true tells NOTIFY_WEBHOOK_URL when the video preview of a song
+//	                      link made by the API is ready to post (needs EMBED_MODE=video)
 //	DISPLAY_NAMES         optional: true calls users by their Navidrome name in previews and
 //	                      notices, rather than their username; NAVIDROME_USER must be an admin
 //	ACCENT_COLOUR, BACKGROUND_COLOUR, TEXT_COLOUR, ERROR_COLOUR
@@ -60,17 +62,24 @@ func main() {
 	default:
 		log.Fatalf("EMBED_MODE must be video, audio-video or audio, not %q", mode)
 	}
-	webhook := get("LISTEN_WEBHOOK_URL")
+	webhook := get("NOTIFY_WEBHOOK_URL")
 	if webhook != "" && !strings.HasPrefix(webhook, "https://") {
-		log.Fatalf("LISTEN_WEBHOOK_URL must be an https:// URL")
+		log.Fatalf("NOTIFY_WEBHOOK_URL must be an https:// URL")
 	}
-	mentions, err := parseMentions(get("LISTEN_WEBHOOK_MENTIONS"))
+	mentions, err := parseMentions(get("NOTIFY_WEBHOOK_MENTIONS"))
 	if err != nil {
-		log.Fatalf("LISTEN_WEBHOOK_MENTIONS: %v", err)
+		log.Fatalf("NOTIFY_WEBHOOK_MENTIONS: %v", err)
 	}
 	displayNames, err := strconv.ParseBool(cmp.Or(get("DISPLAY_NAMES"), "false"))
 	if err != nil {
 		log.Fatalf("DISPLAY_NAMES must be true or false, not %q", get("DISPLAY_NAMES"))
+	}
+	notifyPreview, err := strconv.ParseBool(cmp.Or(get("NOTIFY_PREVIEW_READY"), "false"))
+	if err != nil {
+		log.Fatalf("NOTIFY_PREVIEW_READY must be true or false, not %q", get("NOTIFY_PREVIEW_READY"))
+	}
+	if notifyPreview && (webhook == "" || mode != "video") {
+		log.Fatal("NOTIFY_PREVIEW_READY needs NOTIFY_WEBHOOK_URL and EMBED_MODE=video")
 	}
 	colours, err := parseTheme(get)
 	if err != nil {
@@ -108,9 +117,9 @@ func main() {
 	srv := newServer(
 		config{
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
-			ListenWebhook: webhook, Mentions: mentions,
+			NotifyWebhook: webhook, Mentions: mentions,
 			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, VideoWait: videoWait, SiteName: get("SITE_NAME"), Theme: colours,
-			DisplayNames: displayNames,
+			DisplayNames: displayNames, NotifyPreviewReady: notifyPreview,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

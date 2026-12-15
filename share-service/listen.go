@@ -231,7 +231,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request, user string
 		Next   *listenSong  `json:"next"`   // what the user plays next, when the plugin says
 		Notify bool         `json:"notify"` // joining and reacting tell the host (joined.go)
 	}
-	res.Notify = s.cfg.ListenWebhook != ""
+	res.Notify = s.cfg.NotifyWebhook != ""
 	if e != nil {
 		res.Song = &playingSong{
 			listenSong: s.listenSong(e.songInfo, user),
