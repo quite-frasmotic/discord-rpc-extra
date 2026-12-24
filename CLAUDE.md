@@ -66,5 +66,7 @@ keep agreeing. Change both sides together.
 - The glyph PNGs in `fonts/` are drawn by `fonts/preview-glyphs.py`, which needs Pillow. Run it
   again after changing fonts or the caption.
 - Webhook notices (`joined.go`, `previewready.go`) go to `NOTIFY_WEBHOOK_URL`.
+- Discord sign-in (`signin.go`) runs the OAuth flow for the plugin's Discord application and shows
+  the refresh token, which users paste into the plugin's settings.
 - Service tests use `fakeNavidrome` (`service_test.go`) and `fakeFFmpeg` (`preview_test.go`)
   instead of real servers.

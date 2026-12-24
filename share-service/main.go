@@ -22,6 +22,10 @@
 //	                      notices, rather than their username; NAVIDROME_USER must be an admin
 //	ACCENT_COLOUR, BACKGROUND_COLOUR, TEXT_COLOUR, ERROR_COLOUR
 //	                      optional: the pages' colours, as #rrggbb (theme.go)
+//	DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET
+//	                      optional: the plugin's Discord application, which turns on
+//	                      /discord/signin (signin.go); its OAuth2 redirects must include
+//	                      SERVICE_URL/discord/callback
 package main
 
 import (
@@ -85,6 +89,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	discord := discordApp{
+		ClientID: get("DISCORD_CLIENT_ID"), ClientSecret: get("DISCORD_CLIENT_SECRET"),
+	}
+	if (discord.ClientID == "") != (discord.ClientSecret == "") {
+		log.Fatal("DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET must be set together")
+	}
 	videoDir := get("VIDEO_DIR")
 	if videoDir == "" {
 		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
@@ -119,7 +129,7 @@ func main() {
 			Secret: get("SHARE_SECRET"), APIKey: get("API_KEY"), ServiceURL: trim(get("SERVICE_URL")),
 			NotifyWebhook: webhook, Mentions: mentions,
 			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, VideoWait: videoWait, SiteName: get("SITE_NAME"), Theme: colours,
-			DisplayNames: displayNames, NotifyPreviewReady: notifyPreview,
+			DisplayNames: displayNames, NotifyPreviewReady: notifyPreview, Discord: discord,
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)

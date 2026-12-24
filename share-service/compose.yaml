@@ -11,7 +11,9 @@ services:
       NAVIDROME_PASSWORD: change-me
       SHARE_SECRET: change-me-to-a-long-random-string
       # API_KEY: openssl rand -hex 32        # optional: HTTP API for Apple Shortcuts
-      # SERVICE_URL: https://share.example.com # optional: this service's public URL
+      SERVICE_URL: https://share.example.com   # this service's public URL
+      DISCORD_CLIENT_ID: "123456789012345678"  # the plugin's Discord application, for sign-in
+      DISCORD_CLIENT_SECRET: change-me
       # ACCENT_COLOUR: "#03f807"             # optional: the pages' colours, also BACKGROUND_COLOUR,
                                              # TEXT_COLOUR and ERROR_COLOUR
       # SITE_NAME: song page                 # optional: the listen page's name for its song page link

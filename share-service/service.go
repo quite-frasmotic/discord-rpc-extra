@@ -49,6 +49,7 @@ type config struct {
 	Theme              theme             // the pages' colours (theme.go); the zero theme is the default
 	DisplayNames       bool              // call users by their Navidrome name in previews and notices (names.go)
 	NotifyPreviewReady bool              // tell the webhook when an API song link's video is made (previewready.go)
+	Discord            discordApp        // the plugin's Discord app, for sign-in (signin.go); optional
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -69,6 +70,8 @@ type Server struct {
 	names   displayNames
 
 	accentGlow glowMaker // the accent colour's HDR light (hdrglow.go)
+
+	discordTokenURL string // where sign-in codes are swapped for tokens (signin.go)
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
@@ -78,7 +81,8 @@ func newServer(cfg config, nd *subsonicClient) *Server {
 	if cfg.Theme == (theme{}) {
 		cfg.Theme = defaultTheme
 	}
-	s := &Server{cfg: cfg, navidrome: nd, now: time.Now, palette: cfg.Theme.palette()}
+	s := &Server{cfg: cfg, navidrome: nd, now: time.Now, palette: cfg.Theme.palette(),
+		discordTokenURL: discordTokenURL}
 	colours := strings.NewReplacer(themeMark, cfg.Theme.css())
 	s.listenHTML = colours.Replace(strings.Replace(listenPage, siteNameMark, html.EscapeString(cfg.SiteName), 1))
 	s.songHTML = colours.Replace(songPage)
@@ -105,6 +109,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSong(w, r, strings.TrimPrefix(p, "/id/"))
 	case strings.HasPrefix(p, "/listen/"):
 		s.handleListen(w, r, strings.TrimPrefix(p, "/listen/"))
+	case p == "/discord/signin":
+		s.handleSignin(w, r)
+	case p == signinCallbackPath:
+		s.handleSigninCallback(w, r)
 	default:
 		text(w, http.StatusNotFound, "Not found")
 	}
