@@ -3,8 +3,8 @@
 A Navidrome plugin that shows what you're playing as your Discord status, plus an optional share
 service that turns it into song pages and listen along links. Based on [Navicord].
 
-> **Warning:** the plugin needs your Discord user token, which may break Discord's Terms of
-> Service. Use at your own risk.
+Each user signs in to Discord once, through your own Discord application, and the plugin sets
+their activity with Discord's headless sessions. No Discord login token is needed.
 
 ![Rich Presence][screenshot]
 
@@ -22,12 +22,23 @@ service that turns it into song pages and listen along links. Based on [Navicord
 
 ## Plugin setup
 
+Signing in to Discord goes through the [share service](#share-service), so set that up too.
+
 1. Download `discord-rpc-extra.ndp` from [Releases] into Navidrome's `plugins` folder.
-2. Create an application in the [Discord Developer Portal] and copy its **Application ID**.
-3. In Navidrome, open **Settings > Plugins > Discord RPC Extra**, enter the Application ID, and
-   add each Navidrome username with its Discord token.
-4. In Discord, turn on **Activity Privacy > Display current activity as a status message**.
-5. Enable the plugin.
+2. Create an application in the [Discord Developer Portal]:
+   - Turn on the **Discord Social SDK** for it (its getting started form).
+   - Under **OAuth2**, add the redirect `<share service URL>/discord/callback`.
+   - Copy its **Client ID** and **Client Secret**.
+3. Give both to the share service as `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
+4. In Navidrome, open **Settings > Plugins > Discord RPC Extra** and enter the Client ID and
+   Client Secret.
+5. Each user opens `<share service URL>/discord/signin`, allows the application, and copies what
+   the page shows. Add it with their Navidrome username under **Discord Sign-ins**.
+6. In Discord, turn on **Activity Privacy > Display current activity as a status message**.
+7. Enable the plugin.
+
+A sign-in keeps working while the plugin renews it. If it stops (for example, after the user
+removes the application in Discord), Navidrome's log says so: sign in again and paste the new one.
 
 ### Album art
 
@@ -79,7 +90,9 @@ Optional settings:
 | Variable                  | Value                                                                |
 |---------------------------|----------------------------------------------------------------------|
 | `LISTEN_ADDR`             | Address to listen on, default `:8080`                                |
-| `SERVICE_URL`             | Public URL, for links the API makes                                  |
+| `SERVICE_URL`             | Public URL, for links the API makes and the Discord sign-in          |
+| `DISCORD_CLIENT_ID`       | The plugin's Discord application, which turns on `/discord/signin`   |
+| `DISCORD_CLIENT_SECRET`   | Its client secret                                                    |
 | `API_KEY`                 | Turns on the HTTP API                                                |
 | `EMBED_MODE`              | `video` (default, needs ffmpeg) or `audio`                           |
 | `VIDEO_DIR`               | Where preview videos are kept; mount a volume to keep them           |

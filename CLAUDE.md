@@ -31,12 +31,14 @@ the service image from `master`.
 ## Plugin architecture
 
 - Navidrome plugins are stateless: every call builds a fresh instance and reloads its settings.
-  State lives in host services: Discord gateway WebSockets and heartbeat schedules are keyed by
-  username, and sequence numbers, image URLs and Spotify URLs live in the host cache.
+  State lives in host services: keep-alive schedules are keyed by username, each user's Discord
+  session token, activity, image URLs and Spotify URLs live in the host cache, and their renewed
+  OAuth tokens live in the KV store.
 - `main.go` handles `PlaybackReport` (the play/pause/stop state machine) and the scheduler
-  callbacks. `rpc.go` talks to the Discord gateway. Artwork goes through the Cover Art Archive,
-  then uguu.se, then the direct Navidrome URL (`coverart.go`), and is registered with Discord's
-  external assets API.
+  callbacks. `presence.go` sets activities through Discord's headless sessions, posting them again
+  every 15 minutes while a track plays. `discordauth.go` renews each user's OAuth tokens from the
+  sign-in they pasted. Artwork goes through the Cover Art Archive, then uguu.se, then the direct
+  Navidrome URL (`coverart.go`); Discord proxies the URL itself.
 - Settings are declared in `manifest.json` (its `config.schema`). A new setting needs adding there.
 - Plugin tests use Ginkgo/Gomega, with testify mocks of the PDK host services
   (`plugin_suite_test.go`).

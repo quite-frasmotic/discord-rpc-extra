@@ -1,13 +1,10 @@
 // Discord Rich Presence Plugin for Navidrome
 //
-// This plugin integrates Navidrome with Discord Rich Presence. It shows how a plugin can
-// keep a real-time connection to an external service while remaining completely stateless.
+// This plugin shows what Navidrome users are playing as their Discord activity. It sets it through
+// Discord's headless sessions (presence.go), with each user's consent given through OAuth
+// (discordauth.go), so no Discord login token is needed.
 //
-// Capabilities: Scrobbler, SchedulerCallback, WebSocketCallback
-//
-// NOTE: This plugin is for demonstration purposes only. It relies on the user's Discord
-// token being stored in the Navidrome configuration file, which is not secure and may be
-// against Discord's terms of service. Use it at your own risk.
+// Capabilities: Scrobbler, SchedulerCallback
 package main
 
 import (
@@ -18,12 +15,12 @@ import (
 	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
 	"github.com/navidrome/navidrome/plugins/pdk/go/scheduler"
 	"github.com/navidrome/navidrome/plugins/pdk/go/scrobbler"
-	"github.com/navidrome/navidrome/plugins/pdk/go/websocket"
 )
 
 // Configuration keys
 const (
 	clientIDKey             = "clientid"
+	clientSecretKey         = "clientsecret"
 	usersKey                = "users"
 	activityNameKey         = "activityname"
 	activityNameTemplateKey = "activitynametemplate"
@@ -72,66 +69,58 @@ const (
 	maxButtonLabelLength = 32
 )
 
-// userToken represents a user-token mapping from the config
-type userToken struct {
+// userSignIn is a user's entry in the config: their Navidrome username and Discord sign-in.
+type userSignIn struct {
 	Username string `json:"username"`
-	Token    string `json:"token"`
+	SignIn   string `json:"signin"`
 }
 
 // discordPlugin implements the scrobbler and scheduler interfaces.
 type discordPlugin struct{}
 
-// rpc handles Discord gateway communication (via websockets).
-var rpc = &discordRPC{}
-
 // init registers the plugin capabilities
 func init() {
 	scrobbler.Register(&discordPlugin{})
 	scheduler.Register(&discordPlugin{})
-	websocket.Register(rpc)
 }
 
-// getConfig loads the plugin configuration.
-func getConfig() (clientID string, users map[string]string, err error) {
-	clientID, ok := pdk.GetConfig(clientIDKey)
-	if !ok || clientID == "" {
-		pdk.Log(pdk.LogWarn, "missing ClientID in configuration")
-		return "", nil, nil
+// findUser returns the Discord sign-in of a Navidrome user, with the application it is for.
+func findUser(username string) (discordUser, error) {
+	app, err := loadApp()
+	if err != nil {
+		return discordUser{}, err
 	}
-
-	// Get the users array from config
-	usersJSON, ok := pdk.GetConfig(usersKey)
-	if !ok || usersJSON == "" {
-		pdk.Log(pdk.LogWarn, "no users configured")
-		return clientID, nil, nil
+	signIn, ok := loadSignIns()[username]
+	if !ok {
+		return discordUser{}, fmt.Errorf("%w: user '%s' not authorized",
+			scrobbler.ScrobblerErrorNotAuthorized, username)
 	}
+	return discordUser{app: app, name: username, signIn: signIn}, nil
+}
 
-	// Parse the JSON array
-	var userTokens []userToken
-	if err := json.Unmarshal([]byte(usersJSON), &userTokens); err != nil {
-		pdk.Log(pdk.LogError, fmt.Sprintf("failed to parse users config: %v", err))
-		return clientID, nil, nil
+func loadApp() (discordApp, error) {
+	clientID, _ := pdk.GetConfig(clientIDKey)
+	clientSecret, _ := pdk.GetConfig(clientSecretKey)
+	if clientID == "" || clientSecret == "" {
+		return discordApp{}, fmt.Errorf("missing Discord client ID or client secret in configuration")
 	}
+	return discordApp{clientID: clientID, clientSecret: clientSecret}, nil
+}
 
-	if len(userTokens) == 0 {
-		pdk.Log(pdk.LogWarn, "no users configured")
-		return clientID, nil, nil
+// loadSignIns returns each configured user's Discord sign-in, by Navidrome username.
+func loadSignIns() map[string]string {
+	usersJSON, _ := pdk.GetConfig(usersKey)
+	var entries []userSignIn
+	if usersJSON != "" && json.Unmarshal([]byte(usersJSON), &entries) != nil {
+		pdk.Log(pdk.LogError, "failed to parse users config")
 	}
-
-	// Build the users map
-	users = make(map[string]string)
-	for _, ut := range userTokens {
-		if ut.Username != "" && ut.Token != "" {
-			users[ut.Username] = ut.Token
+	signIns := make(map[string]string)
+	for _, entry := range entries {
+		if entry.Username != "" && entry.SignIn != "" {
+			signIns[entry.Username] = entry.SignIn
 		}
 	}
-
-	if len(users) == 0 {
-		pdk.Log(pdk.LogWarn, "no valid users configured")
-		return clientID, nil, nil
-	}
-
-	return clientID, users, nil
+	return signIns
 }
 
 // ============================================================================
@@ -140,12 +129,7 @@ func getConfig() (clientID string, users map[string]string, err error) {
 
 // IsAuthorized checks if a user is authorized for Discord Rich Presence.
 func (p *discordPlugin) IsAuthorized(input scrobbler.IsAuthorizedRequest) (bool, error) {
-	_, users, err := getConfig()
-	if err != nil {
-		return false, fmt.Errorf("failed to check user authorization: %w", err)
-	}
-
-	_, authorized := users[input.Username]
+	_, authorized := loadSignIns()[input.Username]
 	pdk.Log(pdk.LogInfo, fmt.Sprintf("IsAuthorized for user %s: %v", input.Username, authorized))
 	return authorized, nil
 }
@@ -167,9 +151,7 @@ func (p *discordPlugin) PlaybackReport(input scrobbler.PlaybackReportRequest) er
 	switch input.State {
 	case statePlaying:
 		return p.handlePlaying(input)
-	case statePaused:
-		return p.handlePaused(input)
-	case stateStopped, stateExpired:
+	case statePaused, stateStopped, stateExpired:
 		return p.handleStopped(input)
 	default:
 		return nil
@@ -182,21 +164,10 @@ func formatRequest(input scrobbler.PlaybackReportRequest) string {
 		input.PositionMs, input.PlaybackRate, input.PlayerName)
 }
 
-// handlePaused clears the activity but keeps the Discord connection, so resuming is quick.
-// Discord shows a counting timer on any activity without an end time, so a paused activity
-// can't be displayed without one.
-func (p *discordPlugin) handlePaused(input scrobbler.PlaybackReportRequest) error {
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("Clearing presence for user %s (paused)", input.Username))
-	if err := rpc.clearActivity(input.Username); err != nil {
-		return fmt.Errorf("failed to clear activity: %w", err)
-	}
-	return nil
-}
-
 func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) error {
 	pdk.Log(pdk.LogInfo, fmt.Sprintf("Setting presence for user %s, track: %s", input.Username, input.Track.Title))
 
-	clientID, userToken, err := connectUser(input.Username)
+	user, err := findUser(input.Username)
 	if err != nil {
 		return err
 	}
@@ -223,9 +194,10 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 	}
 
 	act := activity{
-		Application:       clientID,
+		Application:       user.app.clientID,
+		Platform:          activityPlatform,
 		Name:              resolveActivityName(input.Username, input.Track),
-		Type:              2,
+		Type:              activityTypeListening,
 		Details:           input.Track.Title,
 		DetailsURL:        spotifyURL,
 		State:             input.Track.Artist,
@@ -233,50 +205,21 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		StatusDisplayType: resolveStatusDisplayType(),
 		Timestamps:        ts,
 		Assets:            assets,
-	}
-	if labels, urls := resolveButtons(input.Username, input.Timestamp, input.Track); len(labels) > 0 {
-		act.Buttons = labels
-		act.Metadata = &activityMetadata{ButtonURLs: urls}
+		Buttons:           resolveButtons(input.Username, input.Timestamp, input.Track),
 	}
 
-	err = rpc.sendActivity(clientID, input.Username, userToken, act)
+	err = showActivity(user, act)
 	tellNextSong(input.Username, input.Track.ID, input.Timestamp) // after: Discord should not wait for it
 	return err
 }
 
+// handleStopped clears the activity when playback pauses or stops. Discord shows a counting timer
+// on any activity without an end time, so a paused activity can't be displayed without one.
 func (p *discordPlugin) handleStopped(input scrobbler.PlaybackReportRequest) error {
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("Clearing presence for user %s", input.Username))
-
-	clearErr := rpc.clearActivity(input.Username)
-	disconnectErr := rpc.disconnect(input.Username)
-
-	if clearErr != nil {
-		return fmt.Errorf("failed to clear activity: %w", clearErr)
-	}
-	if disconnectErr != nil {
-		return fmt.Errorf("failed to disconnect from Discord: %w", disconnectErr)
+	if err := clearActivity(input.Username); err != nil {
+		return fmt.Errorf("failed to clear activity: %w", err)
 	}
 	return nil
-}
-
-func connectUser(username string) (clientID, token string, err error) {
-	clientID, users, err := getConfig()
-	if err != nil {
-		return "", "", fmt.Errorf("failed to get config: %w", err)
-	}
-	if clientID == "" {
-		return "", "", fmt.Errorf("missing ClientID in configuration")
-	}
-
-	token, authorized := users[username]
-	if !authorized {
-		return "", "", fmt.Errorf("%w: user '%s' not authorized", scrobbler.ScrobblerErrorNotAuthorized, username)
-	}
-
-	if err := rpc.connect(username, token); err != nil {
-		return "", "", fmt.Errorf("failed to connect to Discord: %w", err)
-	}
-	return clientID, token, nil
 }
 
 func resolveActivityName(user string, track scrobbler.TrackInfo) string {
@@ -343,8 +286,8 @@ func (p *discordPlugin) OnCallback(input scheduler.SchedulerCallbackRequest) err
 	pdk.Log(pdk.LogDebug, fmt.Sprintf("Scheduler callback: id=%s, payload=%s, recurring=%v", input.ScheduleID, input.Payload, input.IsRecurring))
 
 	switch input.Payload {
-	case payloadHeartbeat:
-		if err := rpc.handleHeartbeatCallback(input.ScheduleID); err != nil {
+	case payloadKeepAlive:
+		if err := keepAlive(input.ScheduleID); err != nil {
 			return err
 		}
 	default:

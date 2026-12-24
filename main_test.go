@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -25,8 +25,8 @@ var _ = Describe("discordPlugin", func() {
 		host.CacheMock.Calls = nil
 		host.ConfigMock.ExpectedCalls = nil
 		host.ConfigMock.Calls = nil
-		host.WebSocketMock.ExpectedCalls = nil
-		host.WebSocketMock.Calls = nil
+		host.KVStoreMock.ExpectedCalls = nil
+		host.KVStoreMock.Calls = nil
 		host.SchedulerMock.ExpectedCalls = nil
 		host.SchedulerMock.Calls = nil
 		host.ArtworkMock.ExpectedCalls = nil
@@ -37,39 +37,46 @@ var _ = Describe("discordPlugin", func() {
 		host.HTTPMock.Calls = nil
 	})
 
-	Describe("getConfig", func() {
-		It("returns config values when properly set", func() {
-			pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"user1","token":"token1"},{"username":"user2","token":"token2"}]`, true)
+	Describe("loadSignIns", func() {
+		BeforeEach(func() {
 			pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
-
-			clientID, users, err := getConfig()
-			Expect(err).ToNot(HaveOccurred())
-			Expect(clientID).To(Equal("test-client-id"))
-			Expect(users).To(HaveLen(2))
-			Expect(users["user1"]).To(Equal("token1"))
-			Expect(users["user2"]).To(Equal("token2"))
 		})
 
-		It("returns empty client ID when not set", func() {
-			pdk.PDKMock.On("GetConfig", clientIDKey).Return("", false)
-			pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
-
-			clientID, users, err := getConfig()
-			Expect(err).ToNot(HaveOccurred())
-			Expect(clientID).To(BeEmpty())
-			Expect(users).To(BeNil())
+		It("returns each user's sign-in", func() {
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"user1","signin":"s1"},{"username":"user2","signin":"s2"}]`, true)
+			Expect(loadSignIns()).To(Equal(map[string]string{"user1": "s1", "user2": "s2"}))
 		})
 
-		It("returns nil users when users not configured", func() {
-			pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
+		It("skips users without a sign-in", func() {
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"user1","token":"old"}]`, true)
+			Expect(loadSignIns()).To(BeEmpty())
+		})
+
+		It("returns no users when none are configured", func() {
 			pdk.PDKMock.On("GetConfig", usersKey).Return("", false)
-			pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
+			Expect(loadSignIns()).To(BeEmpty())
+		})
+	})
 
-			clientID, users, err := getConfig()
+	Describe("findUser", func() {
+		BeforeEach(func() {
+			pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"user1","signin":"s1"}]`, true)
+		})
+
+		It("returns the user with the application", func() {
+			pdk.PDKMock.On("GetConfig", clientIDKey).Return("id", true)
+			pdk.PDKMock.On("GetConfig", clientSecretKey).Return("secret", true)
+			user, err := findUser("user1")
 			Expect(err).ToNot(HaveOccurred())
-			Expect(clientID).To(Equal("test-client-id"))
-			Expect(users).To(BeNil())
+			Expect(user).To(Equal(discordUser{app: discordApp{clientID: "id", clientSecret: "secret"}, name: "user1", signIn: "s1"}))
+		})
+
+		It("needs the client secret", func() {
+			pdk.PDKMock.On("GetConfig", clientIDKey).Return("id", true)
+			pdk.PDKMock.On("GetConfig", clientSecretKey).Return("", false)
+			_, err := findUser("user1")
+			Expect(err).To(MatchError(ContainSubstring("client secret")))
 		})
 	})
 
@@ -80,7 +87,7 @@ var _ = Describe("discordPlugin", func() {
 
 		It("returns true for authorized user", func() {
 			pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"token123"}]`, true)
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","signin":"signin123"}]`, true)
 
 			authorized, err := plugin.IsAuthorized(scrobbler.IsAuthorizedRequest{
 				Username: "testuser",
@@ -91,7 +98,7 @@ var _ = Describe("discordPlugin", func() {
 
 		It("returns false for unauthorized user", func() {
 			pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"otheruser","token":"token123"}]`, true)
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"otheruser","signin":"signin123"}]`, true)
 
 			authorized, err := plugin.IsAuthorized(scrobbler.IsAuthorizedRequest{
 				Username: "testuser",
@@ -123,21 +130,23 @@ var _ = Describe("discordPlugin", func() {
 			}
 		}
 
-		setupConnectMocks := func() {
-			host.CacheMock.On("GetInt", "discord.seq.testuser").Return(int64(0), false, errors.New("not found"))
-			gatewayResp := []byte(`{"url":"wss://gateway.discord.gg"}`)
-			host.HTTPMock.On("Send", mock.MatchedBy(func(req host.HTTPRequest) bool {
-				return req.Method == "GET" && req.URL == "https://discord.com/api/gateway"
-			})).Return(&host.HTTPResponse{StatusCode: 200, Body: gatewayResp}, nil)
-			host.WebSocketMock.On("Connect", mock.MatchedBy(func(url string) bool {
-				return strings.Contains(url, "gateway.discord.gg")
-			}), mock.Anything, "testuser").Return("testuser", nil)
-			host.SchedulerMock.On("ScheduleRecurring", mock.Anything, payloadHeartbeat, "testuser").Return("testuser", nil)
+		// setupSessionMocks lets a session be posted, and returns what was posted.
+		setupSessionMocks := func() *string {
+			expectSignedIn("testuser")
+			host.CacheMock.On("GetString", sessionKey("testuser")).Return("", false, nil)
+			host.CacheMock.On("SetString", activityKey("testuser"), mock.Anything, activityTTL).Return(nil)
+			host.CacheMock.On("SetString", sessionKey("testuser"), "sess1", sessionCacheTTL).Return(nil)
+			host.SchedulerMock.On("CancelSchedule", "testuser").Return(nil)
+			host.SchedulerMock.On("ScheduleOneTime", keepAliveDelay, payloadKeepAlive, "testuser").Return("testuser", nil)
+			var posted string
+			host.HTTPMock.On("Send", headlessSessionReq).Run(func(args mock.Arguments) {
+				posted = string(args.Get(0).(host.HTTPRequest).Body)
+			}).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(`{"token":"sess1"}`)}, nil)
+			return &posted
 		}
 
 		setupConfigMocks := func() {
-			pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
+			pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","signin":"test-signin"}]`, true)
 			pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 			pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
@@ -147,10 +156,7 @@ var _ = Describe("discordPlugin", func() {
 		}
 
 		setupImageMocks := func() {
-			host.CacheMock.On("GetString", discordImageKey).Return("", false, nil)
-			host.CacheMock.On("SetString", discordImageKey, mock.Anything, mock.Anything).Return(nil)
 			host.ArtworkMock.On("GetTrackUrl", "track1", int32(300)).Return("https://example.com/art.jpg", nil)
-			host.HTTPMock.On("Send", externalAssetsReq).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(`[{"external_asset_path":"external/art"}]`)}, nil)
 		}
 
 		Context("starting state", func() {
@@ -170,7 +176,8 @@ var _ = Describe("discordPlugin", func() {
 		Context("playing state", func() {
 			It("returns not authorized error when user not in config", func() {
 				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"otheruser","token":"token"}]`, true)
+				pdk.PDKMock.On("GetConfig", clientSecretKey).Return("test-client-secret", true)
+				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"otheruser","signin":"signin"}]`, true)
 
 				err := plugin.PlaybackReport(baseRequest("playing"))
 				Expect(err).To(HaveOccurred())
@@ -179,32 +186,22 @@ var _ = Describe("discordPlugin", func() {
 
 			It("sends activity with running timestamps and no small overlay", func() {
 				setupConfigMocks()
-				setupConnectMocks()
+				sent := setupSessionMocks()
 				setupImageMocks()
-
-				var sentPayload string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
-				}).Return(nil)
 
 				err := plugin.PlaybackReport(baseRequest("playing"))
 				Expect(err).ToNot(HaveOccurred())
 
-				Expect(sentPayload).ToNot(ContainSubstring(`"small_image"`))
-				Expect(sentPayload).ToNot(ContainSubstring(`"buttons"`))
-				Expect(sentPayload).To(ContainSubstring(`"start":`))
-				Expect(sentPayload).To(ContainSubstring(`"end":`))
+				Expect(*sent).ToNot(ContainSubstring(`"small_image"`))
+				Expect(*sent).ToNot(ContainSubstring(`"buttons"`))
+				Expect(*sent).To(ContainSubstring(`"start":`))
+				Expect(*sent).To(ContainSubstring(`"end":`))
 			})
 
 			It("adjusts end time for non-1.0 playback rate", func() {
 				setupConfigMocks()
-				setupConnectMocks()
+				sent := setupSessionMocks()
 				setupImageMocks()
-
-				var sentPayload string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
-				}).Return(nil)
 
 				req := baseRequest("playing")
 				req.PlaybackRate = 2.0
@@ -217,45 +214,35 @@ var _ = Describe("discordPlugin", func() {
 				// startTime = 1714600000*1000 - 5000 = 1714599995000
 				// wallDuration = 180*1000 / 2.0 = 90000ms
 				// endTime = 1714599995000 + 90000 = 1714600085000
-				Expect(sentPayload).To(ContainSubstring(`"start":1714599995000`))
-				Expect(sentPayload).To(ContainSubstring(`"end":1714600085000`))
+				Expect(*sent).To(ContainSubstring(`"start":1714599995000`))
+				Expect(*sent).To(ContainSubstring(`"end":1714600085000`))
 			})
 		})
 
-		Context("paused state", func() {
-			It("clears the activity but keeps the connection", func() {
-				var sent []string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sent = append(sent, args.Get(1).(string))
-				}).Return(nil)
+		DescribeTable("ending the session",
+			func(state string) {
+				deleted := expectSessionEnd("testuser")
+				Expect(plugin.PlaybackReport(baseRequest(state))).To(Succeed())
+				Expect(*deleted).To(Equal(`{"token":"sess1"}`))
+			},
+			Entry("when paused", "paused"),
+			Entry("when stopped", "stopped"),
+			Entry("when expired", "expired"),
+		)
 
-				err := plugin.PlaybackReport(baseRequest("paused"))
-				Expect(err).ToNot(HaveOccurred())
+		It("clears nothing more when there is no session", func() {
+			host.SchedulerMock.On("CancelSchedule", "testuser").Return(nil)
+			host.CacheMock.On("Remove", activityKey("testuser")).Return(nil)
+			host.CacheMock.On("GetString", sessionKey("testuser")).Return("", false, nil)
 
-				Expect(sent).To(HaveLen(1))
-				Expect(sent[0]).To(ContainSubstring(`"op":3`))
-				Expect(sent[0]).To(ContainSubstring(`"activities":null`))
-				host.WebSocketMock.AssertNotCalled(GinkgoT(), "CloseConnection", mock.Anything, mock.Anything, mock.Anything)
-			})
-		})
-
-		Context("stopped state", func() {
-			It("clears activity and disconnects", func() {
-				host.WebSocketMock.On("SendText", "testuser", mock.MatchedBy(func(msg string) bool {
-					return strings.Contains(msg, `"op":3`) && strings.Contains(msg, `"activities":null`)
-				})).Return(nil)
-				host.SchedulerMock.On("CancelSchedule", "testuser").Return(nil)
-				host.WebSocketMock.On("CloseConnection", "testuser", int32(1000), "Navidrome disconnect").Return(nil)
-
-				err := plugin.PlaybackReport(baseRequest("stopped"))
-				Expect(err).ToNot(HaveOccurred())
-			})
+			Expect(plugin.PlaybackReport(baseRequest("stopped"))).To(Succeed())
+			host.HTTPMock.AssertNotCalled(GinkgoT(), "Send", mock.Anything)
 		})
 
 		Context("share service links", func() {
 			It("points every clickable part at the signed discord-rpc-sharing link", func() {
 				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
+				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","signin":"test-signin"}]`, true)
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
@@ -266,24 +253,18 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", playButtonLabelKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", listenAlongKey).Return("", false)
 
-				setupConnectMocks()
+				sent := setupSessionMocks()
 				setupImageMocks()
-
-				var sentPayload string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
-				}).Return(nil)
 
 				Expect(plugin.PlaybackReport(baseRequest("playing"))).To(Succeed())
 
 				// encoding/json writes & as \u0026, which Discord reads back as &.
 				link := `https://share.example.com/id/track1?exp=scvohs\u0026sig=ad2d9f1cbb659b02`
-				Expect(sentPayload).To(ContainSubstring(`"details_url":"` + link + `"`))
-				Expect(sentPayload).To(ContainSubstring(`"state_url":"` + link + `"`))
-				Expect(sentPayload).To(ContainSubstring(`"large_url":"` + link + `"`))
-				Expect(sentPayload).To(ContainSubstring(`"buttons":["Play on Navidrome"]`))
-				Expect(sentPayload).To(ContainSubstring(`"metadata":{"button_urls":["` + link + `"]}`))
-				Expect(sentPayload).ToNot(ContainSubstring("spotify"))
+				Expect(*sent).To(ContainSubstring(`"details_url":"` + link + `"`))
+				Expect(*sent).To(ContainSubstring(`"state_url":"` + link + `"`))
+				Expect(*sent).To(ContainSubstring(`"large_url":"` + link + `"`))
+				Expect(*sent).To(ContainSubstring(`"buttons":[{"label":"Play on Navidrome","url":"` + link + `"}]`))
+				Expect(*sent).ToNot(ContainSubstring("spotify"))
 			})
 		})
 
@@ -295,9 +276,12 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", playButtonLabelKey).Return(label, label != "")
 				pdk.PDKMock.On("GetConfig", listenAlongKey).Return(listen, listen != "")
 
-				labels, urls := resolveButtons("testuser", 1000, baseRequest("playing").Track)
+				var labels []string
+				for _, button := range resolveButtons("testuser", 1000, baseRequest("playing").Track) {
+					Expect(button.URL).To(HavePrefix("https://share.example.com/"))
+					labels = append(labels, button.Label)
+				}
 				Expect(labels).To(Equal(expected))
-				Expect(urls).To(HaveLen(len(expected)))
 			},
 			Entry("play button only by default", "", "", "", []string{"Play on Navidrome"}),
 			Entry("both", "true", "true", "", []string{"Play on Navidrome", "Listen along"}),
@@ -315,23 +299,10 @@ var _ = Describe("discordPlugin", func() {
 				"https://s.example.com/listen/alice?exp=s44we8&sig=00e764f2138e621d"))
 		})
 
-		Context("expired state", func() {
-			It("clears activity and disconnects (same as stopped)", func() {
-				host.WebSocketMock.On("SendText", "testuser", mock.MatchedBy(func(msg string) bool {
-					return strings.Contains(msg, `"op":3`) && strings.Contains(msg, `"activities":null`)
-				})).Return(nil)
-				host.SchedulerMock.On("CancelSchedule", "testuser").Return(nil)
-				host.WebSocketMock.On("CloseConnection", "testuser", int32(1000), "Navidrome disconnect").Return(nil)
-
-				err := plugin.PlaybackReport(baseRequest("expired"))
-				Expect(err).ToNot(HaveOccurred())
-			})
-		})
-
 		DescribeTable("activity name configuration",
 			func(configValue string, configExists bool, expectedName string) {
 				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
+				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","signin":"test-signin"}]`, true)
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return(configValue, configExists)
@@ -339,17 +310,12 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 
-				setupConnectMocks()
+				sent := setupSessionMocks()
 				setupImageMocks()
-
-				var sentPayload string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
-				}).Return(nil)
 
 				err := plugin.PlaybackReport(baseRequest("playing"))
 				Expect(err).ToNot(HaveOccurred())
-				Expect(sentPayload).To(ContainSubstring(fmt.Sprintf(`"name":"%s"`, expectedName)))
+				Expect(*sent).To(ContainSubstring(fmt.Sprintf(`"name":"%s"`, expectedName)))
 			},
 			Entry("defaults to Navidrome when not configured", "", false, "Navidrome"),
 			Entry("defaults to Navidrome with explicit default value", "Default", true, "Navidrome"),
@@ -371,7 +337,7 @@ var _ = Describe("discordPlugin", func() {
 		DescribeTable("custom activity name template",
 			func(template string, templateExists bool, artists []scrobbler.ArtistRef, expectedName string) {
 				pdk.PDKMock.On("GetConfig", clientIDKey).Return("test-client-id", true)
-				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","token":"test-token"}]`, true)
+				pdk.PDKMock.On("GetConfig", usersKey).Return(`[{"username":"testuser","signin":"test-signin"}]`, true)
 				pdk.PDKMock.On("GetConfig", uguuEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", caaEnabledKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", activityNameKey).Return("Custom", true)
@@ -380,20 +346,15 @@ var _ = Describe("discordPlugin", func() {
 				pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("", false)
 				pdk.PDKMock.On("GetConfig", spotifyLinksKey).Return("", false)
 
-				setupConnectMocks()
+				sent := setupSessionMocks()
 				setupImageMocks()
-
-				var sentPayload string
-				host.WebSocketMock.On("SendText", "testuser", mock.Anything).Run(func(args mock.Arguments) {
-					sentPayload = args.Get(1).(string)
-				}).Return(nil)
 
 				req := baseRequest("playing")
 				req.Track.Artists = artists
 
 				err := plugin.PlaybackReport(req)
 				Expect(err).ToNot(HaveOccurred())
-				Expect(sentPayload).To(ContainSubstring(fmt.Sprintf(`"name":"%s"`, expectedName)))
+				Expect(*sent).To(ContainSubstring(fmt.Sprintf(`"name":"%s"`, expectedName)))
 			},
 			Entry("uses custom template with all placeholders", "{artist} - {track} ({album})", true, nil, "Test Artist - Test Song (Test Album)"),
 			Entry("uses custom template with only track", "{track}", true, nil, "Test Song"),
@@ -425,16 +386,38 @@ var _ = Describe("discordPlugin", func() {
 			pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
 		})
 
-		It("handles heartbeat callback", func() {
-			host.CacheMock.On("GetInt", "discord.seq.testuser").Return(int64(42), true, nil)
-			host.WebSocketMock.On("SendText", "testuser", mock.Anything).Return(nil)
+		It("posts the activity again to keep the session up", func() {
+			expectSignedIn("testuser")
+			saved, _ := json.Marshal(activity{Name: "Navidrome", Details: "Test Song"})
+			host.CacheMock.On("GetString", activityKey("testuser")).Return(string(saved), true, nil)
+			host.CacheMock.On("GetString", sessionKey("testuser")).Return("sess1", true, nil)
+			host.CacheMock.On("SetString", sessionKey("testuser"), "sess2", sessionCacheTTL).Return(nil)
+			host.SchedulerMock.On("CancelSchedule", "testuser").Return(nil)
+			host.SchedulerMock.On("ScheduleOneTime", keepAliveDelay, payloadKeepAlive, "testuser").Return("testuser", nil)
+			host.HTTPMock.On("Send", mock.MatchedBy(func(req host.HTTPRequest) bool {
+				return strings.HasSuffix(req.URL, "/headless-sessions") && strings.Contains(string(req.Body), `"token":"sess1"`)
+			})).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(`{"token":"sess2"}`)}, nil)
 
-			err := plugin.OnCallback(scheduler.SchedulerCallbackRequest{
-				ScheduleID:  "testuser",
-				Payload:     payloadHeartbeat,
-				IsRecurring: true,
-			})
+			err := plugin.OnCallback(scheduler.SchedulerCallbackRequest{ScheduleID: "testuser", Payload: payloadKeepAlive})
 			Expect(err).ToNot(HaveOccurred())
+			host.CacheMock.AssertCalled(GinkgoT(), "SetString", sessionKey("testuser"), "sess2", sessionCacheTTL)
+		})
+
+		It("ends the session once the track is over", func() {
+			saved, _ := json.Marshal(activity{Timestamps: activityTimestamps{Start: 1, End: 2}})
+			host.CacheMock.On("GetString", activityKey("testuser")).Return(string(saved), true, nil)
+			deleted := expectSessionEnd("testuser")
+
+			err := plugin.OnCallback(scheduler.SchedulerCallbackRequest{ScheduleID: "testuser", Payload: payloadKeepAlive})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(*deleted).To(ContainSubstring(`"token":"sess1"`))
+		})
+
+		It("does nothing once the activity is cleared", func() {
+			host.CacheMock.On("GetString", activityKey("testuser")).Return("", false, nil)
+			err := plugin.OnCallback(scheduler.SchedulerCallbackRequest{ScheduleID: "testuser", Payload: payloadKeepAlive})
+			Expect(err).ToNot(HaveOccurred())
+			host.HTTPMock.AssertNotCalled(GinkgoT(), "Send", mock.Anything)
 		})
 
 		It("logs warning for unknown payload", func() {
