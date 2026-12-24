@@ -240,6 +240,12 @@ func saveActivity(username string, act activity) error {
 	return host.CacheSetString(activityKey(username), string(raw), activityTTL)
 }
 
+// activityShown tells whether an activity is up for the user.
+func activityShown(username string) bool {
+	_, shown := loadActivity(username)
+	return shown
+}
+
 func loadActivity(username string) (activity, bool) {
 	raw, exists, err := host.CacheGetString(activityKey(username))
 	var act activity

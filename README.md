@@ -14,6 +14,7 @@ their activity with Discord's headless sessions. No Discord login token is neede
 - Activity name of your choice: Navidrome, track, album, artist or a custom template
 - Album art from Navidrome, the [Cover Art Archive] or temporary [uguu.se] hosting
 - Spotify links on the title and artwork, through [ListenBrainz]
+- What you play elsewhere, from your Last.fm now playing, linked to your copy when you have it
 - With the share service:
   - **Song pages:** clicking the activity opens a page that plays the song
   - **Listen along:** a page that plays in sync with you, with reactions sent to Discord
@@ -63,6 +64,19 @@ Set **Activity Name Display** to Custom and use these in the template:
 
 `{playlist}` is guessed from the songs played just before. List playlists it should never pick,
 such as one with every song, in **Playlists to leave out of {playlist}**.
+
+### Last.fm
+
+The plugin can also show what users play on other players, from their Last.fm now playing:
+
+1. Get an API key at [Last.fm API] and enter it as **Last.fm API Key**.
+2. Add each user's **Last.fm Username** to their sign-in.
+
+Last.fm is checked every 10 seconds (30 after 10 minutes of nothing), and again as a track should
+end. The progress bar counts from when the play before it ended, from the scrobbles. When the song
+is in the user's library, the activity links to it as a Navidrome play does, without listen along.
+Navidrome's own plays come first. **Last.fm Activity Name** takes `{track}`, `{artist}` and
+`{album}`, and is `music on last.fm` by default.
 
 ## Share service
 
@@ -139,4 +153,5 @@ The preview glyph images are drawn by `share-service/fonts/preview-glyphs.py`, w
 [ListenBrainz]: https://listenbrainz.org
 [Releases]: https://github.com/quite-frasmotic/discord-rpc-extra/releases
 [Discord Developer Portal]: https://discord.com/developers/applications
+[Last.fm API]: https://www.last.fm/api/account/create
 [screenshot]: .github/ss-richpresence.webp

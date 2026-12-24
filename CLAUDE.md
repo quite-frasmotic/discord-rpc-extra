@@ -39,6 +39,10 @@ the service image from `master`.
   every 15 minutes while a track plays. `discordauth.go` renews each user's OAuth tokens from the
   sign-in they pasted. Artwork goes through the Cover Art Archive, then uguu.se, then the direct
   Navidrome URL (`coverart.go`); Discord proxies the URL itself.
+- `lastfmpresence.go` shows what users play elsewhere, from Last.fm (`lastfm.go`): `OnInit` sets a
+  recurring 10s check, and the progress bar's start is worked out from the scrobbles around the
+  play. Tracks found in the library (`librarymatch.go`, via `search3`) link like Navidrome plays.
+  Navidrome's own activity wins over Last.fm's.
 - Settings are declared in `manifest.json` (its `config.schema`). A new setting needs adding there.
 - Plugin tests use Ginkgo/Gomega, with testify mocks of the PDK host services
   (`plugin_suite_test.go`).

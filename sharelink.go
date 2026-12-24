@@ -50,7 +50,8 @@ func shareLinkURL(baseURL, secret, trackID, by string, exp int64) string {
 		return ""
 	}
 	e := linkExpiry(exp)
-	return baseURL + "/id/" + url.PathEscape(trackID) + "?exp=" + e + "&sig=" + songSignature(secret, trackID, by, e)
+	return baseURL + "/id/" + url.PathEscape(trackID) + "?exp=" + e +
+		"&sig=" + songSignature(secret, trackID, by, e)
 }
 
 // listenLinkURL builds the signed listen along link for a user, valid until exp (Unix seconds),
@@ -61,31 +62,56 @@ func listenLinkURL(baseURL, secret, username string, exp int64) string {
 		return ""
 	}
 	e := linkExpiry(exp)
-	return baseURL + "/listen/" + url.PathEscape(username) + "?exp=" + e + "&sig=" + shareSignature(secret, "listen:"+username+":"+e)
+	return baseURL + "/listen/" + url.PathEscape(username) + "?exp=" + e +
+		"&sig=" + shareSignature(secret, "listen:"+username+":"+e)
 }
 
 // resolveButtons returns the activity buttons enabled in the configuration. Both need the share
 // service. Discord allows two.
 func resolveButtons(username string, now int64, track scrobbler.TrackInfo) []activityButton {
-	var buttons []activityButton
-	add := func(label, link string) {
-		// A button without a usable URL is useless
-		if link != "" && truncateURL(link) != "" {
-			buttons = append(buttons, activityButton{Label: label, URL: link})
-		}
-	}
-	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
-	if baseURL == "" {
-		return nil
-	}
-	secret, _ := pdk.GetConfig(shareServiceSecretKey)
-	if option, _ := pdk.GetConfig(playButtonKey); option != "false" {
-		add(resolvePlayButtonLabel(), shareLinkURL(baseURL, secret, track.ID, username, now+linkTTL))
+	buttons := playButtons(username, now, track.ID)
+	link := shareServiceLink(func(baseURL, secret string) string {
+		return listenLinkURL(baseURL, secret, username, now+linkTTL)
+	})
+	if link == "" {
+		return buttons
 	}
 	if option, _ := pdk.GetConfig(listenAlongKey); option == "true" {
-		add(listenButtonLabel, listenLinkURL(baseURL, secret, username, now+linkTTL))
+		buttons = addButton(buttons, listenButtonLabel, link)
 	}
 	return buttons
+}
+
+// playButtons returns the button that plays the track, when enabled in the configuration.
+func playButtons(username string, now int64, trackID string) []activityButton {
+	link := shareServiceLink(func(baseURL, secret string) string {
+		return shareLinkURL(baseURL, secret, trackID, username, now+linkTTL)
+	})
+	if link == "" {
+		return nil
+	}
+	if option, _ := pdk.GetConfig(playButtonKey); option == "false" {
+		return nil
+	}
+	return addButton(nil, resolvePlayButtonLabel(), link)
+}
+
+// addButton adds a button, unless its link is missing or too long for Discord.
+func addButton(buttons []activityButton, label, link string) []activityButton {
+	if link == "" || truncateURL(link) == "" {
+		return buttons
+	}
+	return append(buttons, activityButton{Label: label, URL: link})
+}
+
+// shareServiceLink builds a link to the share service, or "" when it is not configured.
+func shareServiceLink(build func(baseURL, secret string) string) string {
+	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
+	if baseURL == "" {
+		return ""
+	}
+	secret, _ := pdk.GetConfig(shareServiceSecretKey)
+	return build(baseURL, secret)
 }
 
 // resolvePlayButtonLabel returns the play button's text from the configuration, or the default when
@@ -105,10 +131,7 @@ func resolvePlayButtonLabel() string {
 // resolveShareLink returns the link to the track's song page from plugin configuration, valid for
 // 24 hours from now (Unix seconds), shared by username.
 func resolveShareLink(username string, track scrobbler.TrackInfo, now int64) string {
-	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
-	if baseURL == "" {
-		return ""
-	}
-	secret, _ := pdk.GetConfig(shareServiceSecretKey)
-	return shareLinkURL(baseURL, secret, track.ID, username, now+linkTTL)
+	return shareServiceLink(func(baseURL, secret string) string {
+		return shareLinkURL(baseURL, secret, track.ID, username, now+linkTTL)
+	})
 }

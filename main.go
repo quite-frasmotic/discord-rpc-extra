@@ -2,9 +2,10 @@
 //
 // This plugin shows what Navidrome users are playing as their Discord activity. It sets it through
 // Discord's headless sessions (presence.go), with each user's consent given through OAuth
-// (discordauth.go), so no Discord login token is needed.
+// (discordauth.go), so no Discord login token is needed. It can also show what users play
+// elsewhere, from Last.fm (lastfmpresence.go).
 //
-// Capabilities: Scrobbler, SchedulerCallback
+// Capabilities: Scrobbler, SchedulerCallback, Lifecycle
 package main
 
 import (
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/navidrome/navidrome/plugins/pdk/go/lifecycle"
 	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
 	"github.com/navidrome/navidrome/plugins/pdk/go/scheduler"
 	"github.com/navidrome/navidrome/plugins/pdk/go/scrobbler"
@@ -35,6 +37,8 @@ const (
 	uguuEnabledKey          = "uguuenabled"
 	shareServiceURLKey      = "shareserviceurl"
 	shareServiceSecretKey   = "sharesecret"
+	lastfmAPIKeyKey         = "lastfmapikey"
+	lastfmActivityNameKey   = "lastfmactivityname"
 )
 
 const (
@@ -69,10 +73,12 @@ const (
 	maxButtonLabelLength = 32
 )
 
-// userSignIn is a user's entry in the config: their Navidrome username and Discord sign-in.
+// userSignIn is a user's entry in the config: their Navidrome username, Discord sign-in and, if
+// their Last.fm plays are shown too, their Last.fm username.
 type userSignIn struct {
 	Username string `json:"username"`
 	SignIn   string `json:"signin"`
+	LastFM   string `json:"lastfm"`
 }
 
 // discordPlugin implements the scrobbler and scheduler interfaces.
@@ -82,6 +88,12 @@ type discordPlugin struct{}
 func init() {
 	scrobbler.Register(&discordPlugin{})
 	scheduler.Register(&discordPlugin{})
+	lifecycle.Register(&discordPlugin{})
+}
+
+// OnInit starts the Last.fm checks. Navidrome calls it again when the configuration changes.
+func (p *discordPlugin) OnInit() error {
+	return startLastfmChecks()
 }
 
 // findUser returns the Discord sign-in of a Navidrome user, with the application it is for.
@@ -109,18 +121,27 @@ func loadApp() (discordApp, error) {
 
 // loadSignIns returns each configured user's Discord sign-in, by Navidrome username.
 func loadSignIns() map[string]string {
+	signIns := make(map[string]string)
+	for _, entry := range loadUserEntries() {
+		signIns[entry.Username] = entry.SignIn
+	}
+	return signIns
+}
+
+// loadUserEntries returns the users in the config with a username and a Discord sign-in.
+func loadUserEntries() []userSignIn {
 	usersJSON, _ := pdk.GetConfig(usersKey)
 	var entries []userSignIn
 	if usersJSON != "" && json.Unmarshal([]byte(usersJSON), &entries) != nil {
 		pdk.Log(pdk.LogError, "failed to parse users config")
 	}
-	signIns := make(map[string]string)
+	var complete []userSignIn
 	for _, entry := range entries {
 		if entry.Username != "" && entry.SignIn != "" {
-			signIns[entry.Username] = entry.SignIn
+			complete = append(complete, entry)
 		}
 	}
-	return signIns
+	return complete
 }
 
 // ============================================================================
@@ -208,6 +229,7 @@ func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) err
 		Buttons:           resolveButtons(input.Username, input.Timestamp, input.Track),
 	}
 
+	noteNavidromePlay(input.Username, input.Track)
 	err = showActivity(user, act)
 	tellNextSong(input.Username, input.Track.ID, input.Timestamp) // after: Discord should not wait for it
 	return err
@@ -287,9 +309,11 @@ func (p *discordPlugin) OnCallback(input scheduler.SchedulerCallbackRequest) err
 
 	switch input.Payload {
 	case payloadKeepAlive:
-		if err := keepAlive(input.ScheduleID); err != nil {
-			return err
-		}
+		return keepAlive(input.ScheduleID)
+	case payloadLastfmTick:
+		checkLastfm()
+	case payloadLastfmCheck:
+		return checkLastfmUser(strings.TrimPrefix(input.ScheduleID, lastfmEndCheckID))
 	default:
 		pdk.Log(pdk.LogWarn, fmt.Sprintf("Unknown scheduler callback payload: %s", input.Payload))
 	}
