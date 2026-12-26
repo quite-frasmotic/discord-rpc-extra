@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// Same value as TestSongLinkKnownAnswer in the plugin: both sides must agree.
 func TestSongSignatureKnownAnswer(t *testing.T) {
 	if got, want := songSignature("secret", "abc123", "", "s44we8"), "04fae6daeee83e18"; got != want {
 		t.Fatalf("got %s, want %s", got, want)

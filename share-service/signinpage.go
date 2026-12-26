@@ -7,11 +7,13 @@ import (
 	"strings"
 )
 
-// signinNotice is what the sign-in page says: the outcome, and the refresh token when there is one.
+// signinNotice is what the sign-in page says, whether it asks for a Navidrome login, and the
+// user's settings, when they may change them.
 type signinNotice struct {
-	Heading string
-	Message string
-	Token   string
+	Heading  string
+	Message  string
+	Form     bool
+	Settings *userSettings
 }
 
 func (s *Server) serveSigninPage(w http.ResponseWriter, status int, notice signinNotice) {
@@ -19,21 +21,37 @@ func (s *Server) serveSigninPage(w http.ResponseWriter, status int, notice signi
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(status)
+	form := settingsForm(notice.Settings)
+	if notice.Form {
+		form = loginForm
+	}
 	io.WriteString(w, strings.NewReplacer(
 		themeMark, s.cfg.Theme.css(),
 		"{heading}", html.EscapeString(notice.Heading),
 		"{message}", html.EscapeString(notice.Message),
-		"{token}", tokenBox(notice.Token),
+		"{form}", form,
 	).Replace(signinPage))
 }
 
-func tokenBox(token string) string {
-	if token == "" {
+func settingsForm(settings *userSettings) string {
+	if settings == nil {
 		return ""
 	}
-	return `<p><input id="token" readonly aria-label="Discord sign-in" value="` +
-		html.EscapeString(token) + `"> <button id="copy">copy</button></p>`
+	return `<form method="post" action="` + settingsPath + `">
+<p>Show what you play elsewhere too, from your Last.fm now playing:</p>
+<input type="hidden" name="token" value="` + html.EscapeString(settings.Token) + `">
+<p><input name="lastfm" placeholder="Last.fm username" aria-label="Last.fm username" value="` +
+		html.EscapeString(settings.LastFM) + `"> <button>save</button></p>
+</form>`
 }
+
+const loginForm = `<form method="post" action="` + signinPath + `">
+<p><input name="username" autocomplete="username" placeholder="username" aria-label="Username"
+  required autofocus></p>
+<p><input name="password" type="password" autocomplete="current-password" placeholder="password"
+  aria-label="Password" required></p>
+<p><button>continue to Discord</button></p>
+</form>`
 
 const signinPage = `<!doctype html>
 <html lang="en"><head>
@@ -69,14 +87,6 @@ button {
 </style></head><body>
 <h1>{heading}</h1>
 <p>{message}</p>
-{token}
-<script>
-"use strict";
-const copy = document.getElementById("copy");
-if (copy) copy.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("token").value);
-  copy.textContent = "copied";
-});
-</script>
+{form}
 </body></html>
 `

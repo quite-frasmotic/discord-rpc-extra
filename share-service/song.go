@@ -52,7 +52,7 @@ type songInfo struct {
 // A song link's signature is in two parts: songAccessHex characters that make the link work, and
 // songSharerHex that tell who shared it. The service finds the sharer by trying the users playing
 // when a preview is made, so the link works whether they are still playing or not. The "id:" and
-// "by:" prefixes keep it apart from listen along links. The plugin computes the same.
+// "by:" prefixes keep it apart from listen along links.
 const (
 	songAccessHex = 12
 	songSharerHex = sigHexLen - songAccessHex

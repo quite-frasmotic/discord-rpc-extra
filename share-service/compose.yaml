@@ -5,25 +5,10 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    env_file: .env                           # settings: copy .env.example
     environment:
-      NAVIDROME_URL: http://navidrome:4533          # as seen from this container
-      NAVIDROME_USER: discord-rpc-sharing
-      NAVIDROME_PASSWORD: change-me
-      SHARE_SECRET: change-me-to-a-long-random-string
-      # API_KEY: openssl rand -hex 32        # optional: HTTP API for Apple Shortcuts
-      SERVICE_URL: https://share.example.com   # this service's public URL
-      DISCORD_CLIENT_ID: "123456789012345678"  # the plugin's Discord application, for sign-in
-      DISCORD_CLIENT_SECRET: change-me
-      # ACCENT_COLOUR: "#03f807"             # optional: the pages' colours, also BACKGROUND_COLOUR,
-                                             # TEXT_COLOUR and ERROR_COLOUR
-      # SITE_NAME: song page                 # optional: the listen page's name for its song page link
-      # NOTIFY_WEBHOOK_URL: https://discord.com/api/webhooks/... # optional: tell a channel when someone listens along
-      # NOTIFY_WEBHOOK_MENTIONS: kira=123456789012345678 # optional: mention hosts in their notices
-      # NOTIFY_PREVIEW_READY: "true"         # optional: tell the webhook when an API song link's video is ready
-      # DISPLAY_NAMES: "true"                # optional: Navidrome names, not usernames (NAVIDROME_USER must be an admin)
-      # EMBED_MODE: video                    # song link previews: video (default) or audio
-      VIDEO_DIR: /videos                     # keep preview videos across restarts (with the volume below)
-      # VIDEO_CACHE_MB: "2048"               # space they may take
-      # VIDEO_WAIT_SECONDS: "4"              # how long a preview waits for a video being made
+      DATA_DIR: /data                        # users' Discord sign-ins
+      VIDEO_DIR: /videos                     # preview videos, kept across restarts
     volumes:
+      - ./data:/data
       - ./videos:/videos

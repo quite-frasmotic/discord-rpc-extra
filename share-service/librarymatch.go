@@ -1,53 +1,50 @@
-// Discord Rich Presence Plugin - finding Last.fm plays in the Navidrome library
-//
-// A track played elsewhere links to the user's own copy when their library has it: the same song
-// page, play button and artwork as a Navidrome play.
 package main
 
+// Finding Last.fm plays in the Navidrome library: a track played elsewhere links to the user's own
+// copy when the library has it, with the same song page, button and artwork as a Navidrome play.
+
 import (
+	"context"
 	"encoding/json"
 	"net/url"
-
-	"github.com/navidrome/navidrome/plugins/pdk/go/scrobbler"
 )
-
-const libraryMatchTTL = 6 * 60 * 60
 
 type librarySong struct {
 	ID       string  `json:"id"`
 	Title    string  `json:"title"`
 	Artist   string  `json:"artist"`
 	Album    string  `json:"album"`
-	Duration float32 `json:"duration"` // seconds
+	Duration float64 `json:"duration"` // seconds
 	MBID     string  `json:"musicBrainzId"`
 }
 
-func (s librarySong) trackInfo() scrobbler.TrackInfo {
-	return scrobbler.TrackInfo{
-		ID: s.ID, Title: s.Title, Artist: s.Artist, Album: s.Album, Duration: s.Duration,
+func (song librarySong) track() reportedTrack {
+	return reportedTrack{
+		ID: song.ID, Title: song.Title, Artist: song.Artist, Album: song.Album,
+		Duration: song.Duration,
 	}
 }
 
-// findInLibrary returns the user's copy of the track, if their library has it.
-func findInLibrary(user string, t lastfmTrack) (librarySong, bool) {
-	key := "lastfm.match." + hashKey(user+"|"+t.key()+"|"+normalize(t.Album))
-	raw := cached(key, libraryMatchTTL, func() (string, error) {
-		songs, err := searchLibrary(user, t)
+// findInLibrary returns the library's copy of the track, if it has one.
+func (s *Server) findInLibrary(ctx context.Context, t lastfmTrack) (librarySong, bool) {
+	key := "library|" + t.key() + "|" + normalize(t.Album)
+	raw, err := s.lastfm.lookups.get(key, func() (string, error) {
+		songs, err := s.searchLibrary(ctx, t)
 		song, found := bestMatch(songs, t)
-		if !found {
+		if err != nil || !found {
 			return "", err
 		}
-		encoded, _ := json.Marshal(song)
+		encoded, err := json.Marshal(song)
 		return string(encoded), err
 	})
 	var song librarySong
-	if raw == "" || json.Unmarshal([]byte(raw), &song) != nil {
+	if err != nil || raw == "" || json.Unmarshal([]byte(raw), &song) != nil {
 		return librarySong{}, false
 	}
 	return song, true
 }
 
-func searchLibrary(user string, t lastfmTrack) ([]librarySong, error) {
+func (s *Server) searchLibrary(ctx context.Context, t lastfmTrack) ([]librarySong, error) {
 	var res struct {
 		SearchResult struct {
 			Song []librarySong `json:"song"`
@@ -59,7 +56,7 @@ func searchLibrary(user string, t lastfmTrack) ([]librarySong, error) {
 		"artistCount": {"0"},
 		"albumCount":  {"0"},
 	}
-	err := subsonic(user, "search3", query, &res)
+	err := s.navidrome.call(ctx, "search3", query, &res)
 	return res.SearchResult.Song, err
 }
 

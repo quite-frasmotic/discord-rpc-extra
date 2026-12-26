@@ -1,5 +1,7 @@
-// discord-rpc-sharing serves the pages the Discord Rich Presence plugin links to: a song page for
-// each track and a listen along page for each user, both valid for 24 hours, plus an HTTP API.
+// discord-rpc-sharing shows what Navidrome users play as their Discord activity, as the plugin
+// reports it (presenceapi.go) or Last.fm says (lastfmwatch.go), and serves the pages activities
+// link to: a song page for each track and a listen along page for each user, both valid for 24
+// hours, plus an HTTP API.
 //
 // Environment:
 //
@@ -23,13 +25,25 @@
 //	ACCENT_COLOUR, BACKGROUND_COLOUR, TEXT_COLOUR, ERROR_COLOUR
 //	                      optional: the pages' colours, as #rrggbb (theme.go)
 //	DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET
-//	                      optional: the plugin's Discord application, which turns on
-//	                      /discord/signin (signin.go); its OAuth2 redirects must include
+//	                      optional: the Discord application activities are shown through, which
+//	                      turns on /discord/signin (signin.go); its OAuth2 redirects must include
 //	                      SERVICE_URL/discord/callback
+//	DATA_DIR              where users' Discord sign-ins are kept, by default ./data
+//	MEMBER_LIST           optional: which line of the activity the member list shows, artist
+//	                      (default) or track
+//	PLAY_BUTTON           optional: false leaves out the activity's button to the song page
+//	PLAY_BUTTON_LABEL     optional: what that button says, by default "Play on Navidrome"
+//	LISTEN_ALONG_BUTTON   optional: true adds a button to the user's listen along page
+//	LASTFM_API_KEY        optional: shows what users play elsewhere, from their Last.fm now
+//	                      playing, once they give their Last.fm username after signing in
+//	LASTFM_ACTIVITY_NAME  optional: the activity name for those plays, by default
+//	                      "music on last.fm"; takes {track}, {artist} and {album}
 package main
 
 import (
 	"cmp"
+	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -95,6 +109,17 @@ func main() {
 	if (discord.ClientID == "") != (discord.ClientSecret == "") {
 		log.Fatal("DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET must be set together")
 	}
+	if discord.configured() && get("SERVICE_URL") == "" {
+		log.Fatal("DISCORD_CLIENT_ID needs SERVICE_URL, for the links in activities")
+	}
+	presence, err := parsePresence(get)
+	if err != nil {
+		log.Fatal(err)
+	}
+	users, err := openUsers(cmp.Or(get("DATA_DIR"), "data"))
+	if err != nil {
+		log.Fatalf("DATA_DIR: %v", err)
+	}
 	videoDir := get("VIDEO_DIR")
 	if videoDir == "" {
 		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
@@ -130,6 +155,8 @@ func main() {
 			NotifyWebhook: webhook, Mentions: mentions,
 			EmbedMode: mode, VideoDir: videoDir, VideoCache: videoCache, VideoWait: videoWait, SiteName: get("SITE_NAME"), Theme: colours,
 			DisplayNames: displayNames, NotifyPreviewReady: notifyPreview, Discord: discord,
+			Users: users, Presence: presence,
+			LastFM: lastfmSettings{APIKey: get("LASTFM_API_KEY"), ActivityName: get("LASTFM_ACTIVITY_NAME")},
 		},
 		&subsonicClient{BaseURL: trim(get("NAVIDROME_URL")), User: get("NAVIDROME_USER"), Password: get("NAVIDROME_PASSWORD")},
 	)
@@ -140,6 +167,46 @@ func main() {
 			}
 		}()
 	}
+	if discord.configured() && get("LASTFM_API_KEY") != "" {
+		go srv.watchLastfm(context.Background())
+	}
 	log.Printf("discord-rpc-sharing listening on %s (previews: %s)", addr, mode)
 	log.Fatal((&http.Server{Addr: addr, Handler: srv, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
+}
+
+// openUsers opens the store of users who signed in, in dir, making dir if needed.
+func openUsers(dir string) (*userStore, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return openUserStore(filepath.Join(dir, "users.json"))
+}
+
+// parsePresence reads how activities look.
+func parsePresence(get func(string) string) (presenceSettings, error) {
+	settings := presenceSettings{PlayButtonLabel: get("PLAY_BUTTON_LABEL")}
+	switch strings.ToLower(get("MEMBER_LIST")) {
+	case "", "artist":
+	case "track":
+		settings.MemberListTrack = true
+	default:
+		return settings, fmt.Errorf("MEMBER_LIST must be artist or track, not %q", get("MEMBER_LIST"))
+	}
+	var err error
+	if settings.PlayButton, err = parseBool(get, "PLAY_BUTTON", true); err != nil {
+		return settings, err
+	}
+	settings.ListenButton, err = parseBool(get, "LISTEN_ALONG_BUTTON", false)
+	return settings, err
+}
+
+func parseBool(get func(string) string, key string, fallback bool) (bool, error) {
+	if get(key) == "" {
+		return fallback, nil
+	}
+	value, err := strconv.ParseBool(get(key))
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false, not %q", key, get(key))
+	}
+	return value, nil
 }

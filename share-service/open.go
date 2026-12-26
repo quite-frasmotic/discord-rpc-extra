@@ -5,8 +5,8 @@ package main
 //	/id/<track>/open/spotify?exp=&sig=   to the song on Spotify
 //	/id/<track>/open/youtube?exp=&sig=   to the song on YouTube
 //
-// Spotify's track comes from ListenBrainz, by the song's MusicBrainz ID or else its tags, as the
-// plugin finds it (spotify.go). YouTube's comes from song.link, which knows the Spotify track's
+// Spotify's track comes from ListenBrainz, by the song's MusicBrainz ID or else its tags.
+// YouTube's comes from song.link, which knows the Spotify track's
 // counterparts. When either cannot be found, the link searches that site for the artist and title.
 // Links are looked up when clicked, and remembered.
 
@@ -30,9 +30,9 @@ var (
 )
 
 const (
-	openFoundTTL  = 30 * 24 * time.Hour // as the plugin remembers Spotify tracks
-	openMissedTTL = 4 * time.Hour       // a song not found is looked up again after this
-	openTimeout   = 5 * time.Second     // for each lookup
+	openFoundTTL  = 30 * 24 * time.Hour
+	openMissedTTL = 4 * time.Hour   // a song not found is looked up again after this
+	openTimeout   = 5 * time.Second // for each lookup
 )
 
 var spotifyIDRE = regexp.MustCompile(`^[0-9A-Za-z]{22}$`)

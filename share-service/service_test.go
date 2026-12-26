@@ -26,6 +26,7 @@ type fakeNavidrome struct {
 	getSongs atomic.Int32
 	userList atomic.Int32 // requests for Navidrome's own user list
 	notAdmin bool         // the service account may not list users
+	search   string       // songs search3 finds, as JSON
 }
 
 // serveNativeAPI answers Navidrome's own API (names.go), reporting whether the request was for it.
@@ -71,6 +72,11 @@ func (f *fakeNavidrome) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case f.failAll:
 		w.Write([]byte(`{"subsonic-response":{"status":"failed","error":{"message":"Navidrome is down"}}}`))
+	case strings.HasSuffix(r.URL.Path, "/search3"):
+		w.Write([]byte(`{"subsonic-response":{"status":"ok","searchResult3":{"song":[` +
+			f.search + `]}}}`))
+	case strings.HasSuffix(r.URL.Path, "/ping"):
+		w.Write([]byte(`{"subsonic-response":{"status":"ok"}}`))
 	case strings.HasSuffix(r.URL.Path, "/getNowPlaying"):
 		w.Write([]byte(`{"subsonic-response":{"status":"ok","nowPlaying":{"entry":[` +
 			`{"id":"bobsong","username":"bob","state":"playing"},` +

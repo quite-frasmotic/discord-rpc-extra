@@ -15,6 +15,10 @@ const testServiceURL = "https://share.example.com"
 func fakeDiscordToken(t *testing.T) *httptest.Server {
 	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
+		if r.Form.Get("grant_type") == "refresh_token" {
+			renewToken(w, r)
+			return
+		}
 		valid := r.Form.Get("client_id") == "app" && r.Form.Get("client_secret") == "shh" &&
 			r.Form.Get("grant_type") == "authorization_code" &&
 			r.Form.Get("redirect_uri") == testServiceURL+signinCallbackPath
@@ -29,19 +33,52 @@ func fakeDiscordToken(t *testing.T) *httptest.Server {
 	return discord
 }
 
+// renewToken renews the refresh token "old", and refuses any other.
+func renewToken(w http.ResponseWriter, r *http.Request) {
+	if r.Form.Get("refresh_token") != "old" || r.Form.Get("client_secret") != "shh" {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":"invalid_grant"}`))
+		return
+	}
+	w.Write([]byte(`{"access_token":"renewed","refresh_token":"new","expires_in":604800}`))
+}
+
 func signinServer(t *testing.T) *Server {
-	srv := newServer(config{
-		Secret: testSecret, ServiceURL: testServiceURL,
-		Discord: discordApp{ClientID: "app", ClientSecret: "shh"},
-	}, nil)
+	srv, _ := setup(t, &fakeNavidrome{})
+	srv.cfg.ServiceURL = testServiceURL
+	srv.cfg.Discord = discordApp{ClientID: "app", ClientSecret: "shh"}
 	srv.discordTokenURL = fakeDiscordToken(t).URL
+	srv.signinFailureDelay = 0
 	return srv
+}
+
+func postLogin(srv *Server, user, password string) *httptest.ResponseRecorder {
+	form := url.Values{"username": {user}, "password": {password}}
+	req := httptest.NewRequest("POST", signinPath, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, req)
+	return w
+}
+
+func TestSigninAsksForNavidromeLogin(t *testing.T) {
+	w := get(signinServer(t), "GET", signinPath, "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="password"`) {
+		t.Errorf("status %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestSigninRefusesWrongNavidromeLogin(t *testing.T) {
+	w := postLogin(signinServer(t), "svc", "wrong")
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Location") != "" {
+		t.Errorf("status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
 }
 
 func TestSigninRedirectsToDiscord(t *testing.T) {
 	srv := signinServer(t)
-	w := get(srv, "GET", "/discord/signin", "")
-	if w.Code != http.StatusFound {
+	w := postLogin(srv, "svc", "pw")
+	if w.Code != http.StatusSeeOther {
 		t.Fatalf("status %d", w.Code)
 	}
 	link, _ := url.Parse(w.Header().Get("Location"))
@@ -52,49 +89,54 @@ func TestSigninRedirectsToDiscord(t *testing.T) {
 	if q.Get("redirect_uri") != testServiceURL+signinCallbackPath {
 		t.Errorf("redirect_uri: %s", q.Get("redirect_uri"))
 	}
-	if !srv.validSigninState(q.Get("state")) {
-		t.Errorf("state %q does not check out", q.Get("state"))
+	if user := srv.tokenUser(signinStatePrefix, q.Get("state")); user != "svc" {
+		t.Errorf("state %q is for %q", q.Get("state"), user)
 	}
 }
 
-func TestSigninCallbackShowsRefreshToken(t *testing.T) {
+func TestSigninCallbackKeepsTokens(t *testing.T) {
 	srv := signinServer(t)
-	w := get(srv, "GET", callbackTarget("good", srv.signinState()), "")
+	w := get(srv, "GET", callbackTarget("good", srv.userToken(signinStatePrefix, "alice", signinLifetime)), "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if !strings.Contains(w.Body.String(), `value="refresh&lt;&amp;&gt;"`) {
-		t.Errorf("token not shown, escaped: %s", w.Body)
+	record, ok := srv.users.get("alice")
+	if !ok || record.Discord.RefreshToken != "refresh<&>" || record.Discord.AccessToken != "a" {
+		t.Errorf("tokens not kept: %+v", record)
 	}
-	if w.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("token page may be cached")
+	if strings.Contains(w.Body.String(), "refresh") {
+		t.Errorf("token shown: %s", w.Body)
 	}
 }
 
 func TestSigninCallbackRefusals(t *testing.T) {
 	srv := signinServer(t)
-	expired := srv.signinState()
+	expired := srv.userToken(signinStatePrefix, "alice", signinLifetime)
+	forged := strings.Replace(srv.userToken(signinStatePrefix, "alice", signinLifetime), "YWxpY2U", "Ym9i", 1)
 	srv.now = func() time.Time { return time.Now().Add(signinLifetime + time.Minute) }
 	cases := map[string]struct {
 		target string
 		status int
 	}{
 		"discord refused": {signinCallbackPath + "?error=access_denied", http.StatusForbidden},
-		"forged state":    {callbackTarget("good", "zzzzzz.0000000000000000"), http.StatusBadRequest},
+		"forged state":    {callbackTarget("good", "zzzzzz.YQ.0000000000000000"), http.StatusBadRequest},
+		"other user":      {callbackTarget("good", forged), http.StatusBadRequest},
 		"expired state":   {callbackTarget("good", expired), http.StatusBadRequest},
-		"bad code":        {callbackTarget("bad", srv.signinState()), http.StatusBadGateway},
+		"bad code":        {callbackTarget("bad", srv.userToken(signinStatePrefix, "alice", signinLifetime)), http.StatusBadGateway},
 	}
 	for name, c := range cases {
-		w := get(srv, "GET", c.target, "")
-		if w.Code != c.status || strings.Contains(w.Body.String(), "refresh") {
+		if w := get(srv, "GET", c.target, ""); w.Code != c.status {
 			t.Errorf("%s: status %d, body %s", name, w.Code, w.Body)
 		}
+	}
+	if names := srv.users.names(); len(names) != 0 {
+		t.Errorf("kept sign-ins for %v", names)
 	}
 }
 
 func TestSigninOffWithoutDiscordApp(t *testing.T) {
 	srv, _ := setup(t, &fakeNavidrome{})
-	for _, target := range []string{"/discord/signin", callbackTarget("good", srv.signinState())} {
+	for _, target := range []string{signinPath, callbackTarget("good", srv.userToken(signinStatePrefix, "a", signinLifetime))} {
 		if w := get(srv, "GET", target, ""); w.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d", target, w.Code)
 		}

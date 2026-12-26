@@ -26,7 +26,7 @@ func signature(secret, data string) string {
 	return hex.EncodeToString(mac.Sum(nil))[:sigHexLen]
 }
 
-// Links carry their expiry (Unix seconds) in base 36, as the plugin writes it: 6 characters.
+// Links carry their expiry (Unix seconds) in base 36: 6 characters.
 func expiryParam(exp int64) string { return strconv.FormatInt(exp, 36) }
 
 // linkExpired says whether a link's exp has passed, or is not one.
@@ -49,7 +49,10 @@ type config struct {
 	Theme              theme             // the pages' colours (theme.go); the zero theme is the default
 	DisplayNames       bool              // call users by their Navidrome name in previews and notices (names.go)
 	NotifyPreviewReady bool              // tell the webhook when an API song link's video is made (previewready.go)
-	Discord            discordApp        // the plugin's Discord app, for sign-in (signin.go); optional
+	Discord            discordApp        // the Discord app activities are shown through (signin.go); optional
+	Users              *userStore        // who signed in to Discord (store.go); in memory when nil
+	Presence           presenceSettings  // how activities look (activity.go)
+	LastFM             lastfmSettings    // shows what users play elsewhere (lastfmwatch.go); optional
 }
 
 // Server serves song pages (song.go), listen along pages (listen.go) and the HTTP API (api.go).
@@ -71,7 +74,15 @@ type Server struct {
 
 	accentGlow glowMaker // the accent colour's HDR light (hdrglow.go)
 
-	discordTokenURL string // where sign-in codes are swapped for tokens (signin.go)
+	users              *userStore    // who signed in to Discord
+	presence           presenceState // their activities (presence.go)
+	lastfm             lastfmWatch   // what the Last.fm checks know (lastfmwatch.go)
+	lastfmAPIURL       string
+	discordAPIURL      string
+	keepAliveDelay     time.Duration
+	notReadyDelay      time.Duration
+	discordTokenURL    string        // where sign-in codes are swapped for tokens (signin.go)
+	signinFailureDelay time.Duration // how long a wrong Navidrome login waits
 }
 
 func newServer(cfg config, nd *subsonicClient) *Server {
@@ -81,8 +92,14 @@ func newServer(cfg config, nd *subsonicClient) *Server {
 	if cfg.Theme == (theme{}) {
 		cfg.Theme = defaultTheme
 	}
+	if cfg.Users == nil {
+		cfg.Users, _ = openUserStore("")
+	}
 	s := &Server{cfg: cfg, navidrome: nd, now: time.Now, palette: cfg.Theme.palette(),
-		discordTokenURL: discordTokenURL}
+		users: cfg.Users, discordTokenURL: discordTokenURL, signinFailureDelay: signinFailureDelay,
+		discordAPIURL: discordAPIURL, keepAliveDelay: keepAliveDelay, notReadyDelay: notReadyDelay,
+		lastfmAPIURL: lastfmAPIURL}
+	s.lastfm.lookups.now = func() time.Time { return s.now() }
 	colours := strings.NewReplacer(themeMark, cfg.Theme.css())
 	s.listenHTML = colours.Replace(strings.Replace(listenPage, siteNameMark, html.EscapeString(cfg.SiteName), 1))
 	s.songHTML = colours.Replace(songPage)
@@ -97,7 +114,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusOK, "ok")
 	case strings.HasPrefix(p, "/api/"):
 		s.handleAPI(w, r)
-	case r.Method != http.MethodGet && r.Method != http.MethodHead && !(r.Method == http.MethodPost && listenPost(p)):
+	case r.Method != http.MethodGet && r.Method != http.MethodHead && !(r.Method == http.MethodPost && acceptsPost(p)):
 		text(w, http.StatusMethodNotAllowed, "Method not allowed")
 	case strings.HasPrefix(p, "/fonts/"):
 		serveFont(w, r, strings.TrimPrefix(p, "/fonts/"))
@@ -109,7 +126,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSong(w, r, strings.TrimPrefix(p, "/id/"))
 	case strings.HasPrefix(p, "/listen/"):
 		s.handleListen(w, r, strings.TrimPrefix(p, "/listen/"))
-	case p == "/discord/signin":
+	case strings.HasPrefix(p, presencePath):
+		s.handlePresence(w, r, strings.TrimPrefix(p, presencePath))
+	case p == settingsPath:
+		s.handleSettings(w, r)
+	case p == signinPath:
 		s.handleSignin(w, r)
 	case p == signinCallbackPath:
 		s.handleSigninCallback(w, r)
@@ -118,8 +139,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// listenPost says whether p is one of the listen along paths that take a POST.
-func listenPost(p string) bool {
+// acceptsPost says whether p is one of the paths that take a POST: the sign-in form, playback
+// reports and some listen along paths.
+func acceptsPost(p string) bool {
+	if p == signinPath || p == settingsPath || strings.HasPrefix(p, presencePath) {
+		return true
+	}
 	if !strings.HasPrefix(p, "/listen/") {
 		return false
 	}
