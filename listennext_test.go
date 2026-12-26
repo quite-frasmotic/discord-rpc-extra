@@ -22,7 +22,6 @@ var _ = Describe("telling listen along the next song", func() {
 		pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
 		pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://s.example.com/", true)
 		pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("secret", true)
-		pdk.PDKMock.On("GetConfig", listenAlongKey).Return("true", true)
 		host.SubsonicAPIMock.On("Call", "/getPlayQueue?u=alice").Return(queue, nil).Maybe()
 		host.CacheMock.On("SetString", mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	})

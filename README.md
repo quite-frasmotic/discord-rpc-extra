@@ -1,53 +1,41 @@
 # Discord RPC Extra
 
-A Navidrome plugin that shows what you're playing as your Discord status, plus an optional share
-service that turns it into song pages and listen along links. Based on [Navicord].
+Shows what you're playing on Navidrome as your Discord status, with song pages and listen along
+links. Based on [Navicord].
 
-Each user signs in to Discord once, through your own Discord application, and the plugin sets
-their activity with Discord's headless sessions. No Discord login token is needed.
+Two parts work together: a small Navidrome plugin that reports playback, and a Go service in
+`share-service/` that signs users in to Discord, sets their activity with Discord's headless
+sessions and serves the pages. No Discord login token is needed.
 
 ![Rich Presence][screenshot]
 
 ## Features
 
-- Track, artist, album art and progress in your Discord status, with a pause timer
+- Track, artist, album art and progress in your Discord status
 - Activity name of your choice: Navidrome, track, album, artist or a custom template
-- Album art from Navidrome, the [Cover Art Archive] or temporary [uguu.se] hosting
-- Spotify links on the title and artwork, through [ListenBrainz]
 - What you play elsewhere, from your Last.fm now playing, linked to your copy when you have it
-- With the share service:
-  - **Song pages:** clicking the activity opens a page that plays the song
-  - **Listen along:** a page that plays in sync with you, with reactions sent to Discord
-  - **Link previews:** Discord embeds with a video of the song's visualiser
-  - **HTTP API:** make links from an Apple Shortcut
+- **Song pages:** clicking the activity opens a page that plays the song
+- **Listen along:** a page that plays in sync with you, with reactions sent to Discord
+- **Link previews:** Discord embeds with a video of the song's visualiser
+- **HTTP API:** make links from an Apple Shortcut
 
-## Plugin setup
+## Setup
 
-Signing in to Discord goes through the [share service](#share-service), so set that up too.
-
-1. Download `discord-rpc-extra.ndp` from [Releases] into Navidrome's `plugins` folder.
-2. Create an application in the [Discord Developer Portal]:
+1. Create an application in the [Discord Developer Portal]:
    - Turn on the **Discord Social SDK** for it (its getting started form).
-   - Under **OAuth2**, add the redirect `<share service URL>/discord/callback`.
+   - Under **OAuth2**, add the redirect `<service URL>/discord/callback`.
    - Copy its **Client ID** and **Client Secret**.
-3. Give both to the share service as `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
-4. In Navidrome, open **Settings > Plugins > Discord RPC Extra** and enter the Client ID and
-   Client Secret.
-5. Each user opens `<share service URL>/discord/signin`, allows the application, and copies what
-   the page shows. Add it with their Navidrome username under **Discord Sign-ins**.
+2. Create a Navidrome account for the service that can see your libraries.
+3. Run `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` behind HTTPS (see
+   `share-service/compose.yaml` and `.env.example`), with the settings [below](#service-settings).
+4. Download `discord-rpc-extra.ndp` from [Releases] into Navidrome's `plugins` folder. In
+   **Settings > Plugins > Discord RPC Extra**, enter the service's URL and secret, and enable it.
+5. Each user opens `<service URL>/discord/signin`, signs in with their Navidrome account and
+   allows the application. They can add their Last.fm username on the page that follows.
 6. In Discord, turn on **Activity Privacy > Display current activity as a status message**.
-7. Enable the plugin.
 
-A sign-in keeps working while the plugin renews it. If it stops (for example, after the user
-removes the application in Discord), Navidrome's log says so: sign in again and paste the new one.
-
-### Album art
-
-Discord must be able to reach the artwork. Pick one:
-
-- **Public Navidrome:** set `ND_BASEURL` to its public URL and restart Navidrome.
-- **MusicBrainz-tagged music:** turn on **Use artwork from Cover Art Archive**.
-- **Private Navidrome:** turn on **Upload artwork to uguu.se** (files expire after 3 hours).
+The service renews sign-ins itself. If one stops working (for example, after the user removes the
+application in Discord), Navidrome's log says so: the user signs in again.
 
 ### Custom activity name
 
@@ -67,46 +55,41 @@ such as one with every song, in **Playlists to leave out of {playlist}**.
 
 ### Last.fm
 
-The plugin can also show what users play on other players, from their Last.fm now playing:
+With `LASTFM_API_KEY` set (get one at [Last.fm API]), users who gave their Last.fm username also
+show what they play on other players. Last.fm is checked every 10 seconds (30 after 10 minutes of
+nothing), and again as a track should end. The progress bar counts from when the play before it
+ended, from the scrobbles. When the song is in the library, the activity links to it as a
+Navidrome play does, without listen along. Navidrome's own plays come first.
 
-1. Get an API key at [Last.fm API] and enter it as **Last.fm API Key**.
-2. Add each user's **Last.fm Username** to their sign-in.
+## Service settings
 
-Last.fm is checked every 10 seconds (30 after 10 minutes of nothing), and again as a track should
-end. The progress bar counts from when the play before it ended, from the scrobbles. When the song
-is in the user's library, the activity links to it as a Navidrome play does, without listen along.
-Navidrome's own plays come first. **Last.fm Activity Name** takes `{track}`, `{artist}` and
-`{album}`, and is `music on last.fm` by default.
-
-## Share service
-
-Navidrome plugins can't serve web pages, so a small Go service in `share-service/` does. Links are
-signed with a shared secret and expire after 24 hours.
-
-### Running it
-
-1. Create a Navidrome account for the service that can see your libraries.
-2. Run `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` (see `share-service/compose.yaml`).
-3. Put it behind HTTPS and enter its URL and secret in the plugin's **Share Service URL** and
-   **Share Service Secret**.
+The service keeps users' Discord sign-ins in `DATA_DIR`: mount a volume there. Links are signed
+with the shared secret and expire after 24 hours.
 
 Required settings:
 
-| Variable             | Value                                                             |
-|----------------------|-------------------------------------------------------------------|
-| `NAVIDROME_URL`      | Navidrome as the service reaches it, e.g. `http://navidrome:4533` |
-| `NAVIDROME_USER`     | The service account                                               |
-| `NAVIDROME_PASSWORD` | Its password                                                      |
-| `SHARE_SECRET`       | A long random string, also entered in the plugin                  |
+| Variable                | Value                                                             |
+|-------------------------|-------------------------------------------------------------------|
+| `NAVIDROME_URL`         | Navidrome as the service reaches it, e.g. `http://navidrome:4533` |
+| `NAVIDROME_USER`        | The service account                                               |
+| `NAVIDROME_PASSWORD`    | Its password                                                      |
+| `SHARE_SECRET`          | A long random string, also entered in the plugin                  |
+| `SERVICE_URL`           | Its public URL, for links in activities and the Discord sign-in   |
+| `DISCORD_CLIENT_ID`     | The Discord application                                           |
+| `DISCORD_CLIENT_SECRET` | Its client secret                                                 |
 
 Optional settings:
 
 | Variable                  | Value                                                                |
 |---------------------------|----------------------------------------------------------------------|
 | `LISTEN_ADDR`             | Address to listen on, default `:8080`                                |
-| `SERVICE_URL`             | Public URL, for links the API makes and the Discord sign-in          |
-| `DISCORD_CLIENT_ID`       | The plugin's Discord application, which turns on `/discord/signin`   |
-| `DISCORD_CLIENT_SECRET`   | Its client secret                                                    |
+| `DATA_DIR`                | Where sign-ins are kept, default `./data`                            |
+| `MEMBER_LIST`             | Line the member list shows: `artist` (default) or `track`            |
+| `PLAY_BUTTON`             | `false` leaves out the **Play on Navidrome** button                  |
+| `PLAY_BUTTON_LABEL`       | What that button says                                                |
+| `LISTEN_ALONG_BUTTON`     | `true` adds a **Listen along** button, which anyone may follow       |
+| `LASTFM_API_KEY`          | Shows what users play elsewhere, from Last.fm                        |
+| `LASTFM_ACTIVITY_NAME`    | Their activity name, default `music on last.fm`; takes `{track}` etc |
 | `API_KEY`                 | Turns on the HTTP API                                                |
 | `EMBED_MODE`              | `video` (default, needs ffmpeg) or `audio`                           |
 | `VIDEO_DIR`               | Where preview videos are kept; mount a volume to keep them           |
@@ -119,13 +102,11 @@ Optional settings:
 | `SITE_NAME`               | What the listen page calls the song page                             |
 | `ACCENT_COLOUR` etc.      | Page colours as `#rrggbb`: also `BACKGROUND_`, `TEXT_`, `ERROR_`     |
 
-### Plugin buttons
+### Pre-loading for listen along
 
-- **Play on Navidrome** (on by default) opens the song page. Its text can be changed.
-- **Listen along** (off by default) opens the listen along page. Anyone who can see your status
-  can listen.
-- **Pre-load the next song for listeners** sends the next song in your saved play queue, so
-  listeners switch songs without a gap. It needs a player that saves its queue, such as Feishin.
+The plugin's **Pre-load the next song for listeners** sends the next song in your saved play
+queue, so listeners switch songs without a gap. It needs a player that saves its queue, such as
+Feishin.
 
 ### HTTP API
 
@@ -148,9 +129,6 @@ cd share-service && go test ./...
 The preview glyph images are drawn by `share-service/fonts/preview-glyphs.py`, which needs Pillow.
 
 [Navicord]: https://github.com/logixism/navicord
-[Cover Art Archive]: https://coverartarchive.org
-[uguu.se]: https://uguu.se
-[ListenBrainz]: https://listenbrainz.org
 [Releases]: https://github.com/quite-frasmotic/discord-rpc-extra/releases
 [Discord Developer Portal]: https://discord.com/developers/applications
 [Last.fm API]: https://www.last.fm/api/account/create

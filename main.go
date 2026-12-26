@@ -1,59 +1,34 @@
 // Discord Rich Presence Plugin for Navidrome
 //
-// This plugin shows what Navidrome users are playing as their Discord activity. It sets it through
-// Discord's headless sessions (presence.go), with each user's consent given through OAuth
-// (discordauth.go), so no Discord login token is needed. It can also show what users play
-// elsewhere, from Last.fm (lastfmpresence.go).
+// This plugin reports what Navidrome users play to the share service (share-service/), which
+// shows it as their Discord activity. The plugin works out what needs Navidrome as the user: the
+// activity name ({spec} and {playlist}, placeholders.go) and the next song for listen along
+// (listennext.go).
 //
-// Capabilities: Scrobbler, SchedulerCallback, Lifecycle
+// Capabilities: Scrobbler
 package main
 
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
-	"github.com/navidrome/navidrome/plugins/pdk/go/lifecycle"
+	"github.com/navidrome/navidrome/plugins/pdk/go/host"
 	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
-	"github.com/navidrome/navidrome/plugins/pdk/go/scheduler"
 	"github.com/navidrome/navidrome/plugins/pdk/go/scrobbler"
 )
 
 // Configuration keys
 const (
-	clientIDKey             = "clientid"
-	clientSecretKey         = "clientsecret"
-	usersKey                = "users"
+	shareServiceURLKey      = "shareserviceurl"
+	shareServiceSecretKey   = "sharesecret"
 	activityNameKey         = "activityname"
 	activityNameTemplateKey = "activitynametemplate"
 	excludedPlaylistsKey    = "excludedplaylists"
-	memberListKey           = "memberlist"
-	playButtonKey           = "playbutton"
-	playButtonLabelKey      = "playbuttonlabel"
-	listenAlongKey          = "listenalong"
 	listenNextKey           = "listennext"
-	spotifyLinksKey         = "spotifylinks"
-	caaEnabledKey           = "caaenabled"
-	uguuEnabledKey          = "uguuenabled"
-	shareServiceURLKey      = "shareserviceurl"
-	shareServiceSecretKey   = "sharesecret"
-	lastfmAPIKeyKey         = "lastfmapikey"
-	lastfmActivityNameKey   = "lastfmactivityname"
-)
-
-const (
-	navidromeWebsiteURL = "https://www.navidrome.org"
-
-	// navidromeLogoURL is used as fallback large image when track artwork is unavailable.
-	navidromeLogoURL = "https://raw.githubusercontent.com/navidrome/website/refs/heads/master/assets/icons/logo.webp"
-)
-
-// Playback states from PlaybackReportRequest.State
-const (
-	statePlaying = "playing"
-	statePaused  = "paused"
-	stateStopped = "stopped"
-	stateExpired = "expired"
 )
 
 // Activity name display options
@@ -65,188 +40,98 @@ const (
 	activityNameCustom  = "Custom"
 )
 
-// Activity button labels. The play button's can be changed in the configuration; Discord allows
-// labels of up to maxButtonLabelLength characters.
 const (
-	playButtonLabel      = "Play on Navidrome"
-	listenButtonLabel    = "Listen along"
-	maxButtonLabelLength = 32
+	statePlaying  = "playing"
+	reportTimeout = 20000 // ms
 )
 
-// userSignIn is a user's entry in the config: their Navidrome username, Discord sign-in and, if
-// their Last.fm plays are shown too, their Last.fm username.
-type userSignIn struct {
-	Username string `json:"username"`
-	SignIn   string `json:"signin"`
-	LastFM   string `json:"lastfm"`
+// playbackReport is what the share service is told of a user's playback (its presenceapi.go).
+type playbackReport struct {
+	State        string              `json:"state"`
+	PositionMs   int64               `json:"positionMs"`
+	PlaybackRate float64             `json:"playbackRate"`
+	Timestamp    int64               `json:"timestamp"`
+	ActivityName string              `json:"activityName,omitempty"`
+	Track        scrobbler.TrackInfo `json:"track"`
 }
 
-// discordPlugin implements the scrobbler and scheduler interfaces.
 type discordPlugin struct{}
 
-// init registers the plugin capabilities
 func init() {
 	scrobbler.Register(&discordPlugin{})
-	scheduler.Register(&discordPlugin{})
-	lifecycle.Register(&discordPlugin{})
 }
 
-// OnInit starts the Last.fm checks. Navidrome calls it again when the configuration changes.
-func (p *discordPlugin) OnInit() error {
-	return startLastfmChecks()
+// IsAuthorized lets every user's plays through: the share service shows only those of users who
+// signed in to Discord there.
+func (p *discordPlugin) IsAuthorized(_ scrobbler.IsAuthorizedRequest) (bool, error) {
+	return true, nil
 }
 
-// findUser returns the Discord sign-in of a Navidrome user, with the application it is for.
-func findUser(username string) (discordUser, error) {
-	app, err := loadApp()
-	if err != nil {
-		return discordUser{}, err
-	}
-	signIn, ok := loadSignIns()[username]
-	if !ok {
-		return discordUser{}, fmt.Errorf("%w: user '%s' not authorized",
-			scrobbler.ScrobblerErrorNotAuthorized, username)
-	}
-	return discordUser{app: app, name: username, signIn: signIn}, nil
-}
+// NowPlaying is a no-op: playback is reported by PlaybackReport.
+func (p *discordPlugin) NowPlaying(_ scrobbler.NowPlayingRequest) error { return nil }
 
-func loadApp() (discordApp, error) {
-	clientID, _ := pdk.GetConfig(clientIDKey)
-	clientSecret, _ := pdk.GetConfig(clientSecretKey)
-	if clientID == "" || clientSecret == "" {
-		return discordApp{}, fmt.Errorf("missing Discord client ID or client secret in configuration")
-	}
-	return discordApp{clientID: clientID, clientSecret: clientSecret}, nil
-}
+// Scrobble is a no-op: Discord has no use for finished plays.
+func (p *discordPlugin) Scrobble(_ scrobbler.ScrobbleRequest) error { return nil }
 
-// loadSignIns returns each configured user's Discord sign-in, by Navidrome username.
-func loadSignIns() map[string]string {
-	signIns := make(map[string]string)
-	for _, entry := range loadUserEntries() {
-		signIns[entry.Username] = entry.SignIn
-	}
-	return signIns
-}
-
-// loadUserEntries returns the users in the config with a username and a Discord sign-in.
-func loadUserEntries() []userSignIn {
-	usersJSON, _ := pdk.GetConfig(usersKey)
-	var entries []userSignIn
-	if usersJSON != "" && json.Unmarshal([]byte(usersJSON), &entries) != nil {
-		pdk.Log(pdk.LogError, "failed to parse users config")
-	}
-	var complete []userSignIn
-	for _, entry := range entries {
-		if entry.Username != "" && entry.SignIn != "" {
-			complete = append(complete, entry)
-		}
-	}
-	return complete
-}
-
-// ============================================================================
-// Scrobbler Implementation
-// ============================================================================
-
-// IsAuthorized checks if a user is authorized for Discord Rich Presence.
-func (p *discordPlugin) IsAuthorized(input scrobbler.IsAuthorizedRequest) (bool, error) {
-	_, authorized := loadSignIns()[input.Username]
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("IsAuthorized for user %s: %v", input.Username, authorized))
-	return authorized, nil
-}
-
-// NowPlaying is a no-op — playback state is handled by PlaybackReport.
-func (p *discordPlugin) NowPlaying(_ scrobbler.NowPlayingRequest) error {
-	return nil
-}
-
-// Scrobble handles scrobble requests (no-op for Discord).
-func (p *discordPlugin) Scrobble(_ scrobbler.ScrobbleRequest) error {
-	// Discord Rich Presence doesn't need scrobble events
-	return nil
-}
-
-// PlaybackReport handles playback state reports from Navidrome.
+// PlaybackReport tells the share service what the user is playing, or that they stopped.
 func (p *discordPlugin) PlaybackReport(input scrobbler.PlaybackReportRequest) error {
-	pdk.Log(pdk.LogDebug, fmt.Sprintf("PlaybackReport request: %s", formatRequest(input)))
-	switch input.State {
-	case statePlaying:
-		return p.handlePlaying(input)
-	case statePaused, stateStopped, stateExpired:
-		return p.handleStopped(input)
-	default:
-		return nil
+	report := playbackReport{
+		State: input.State, PositionMs: input.PositionMs, PlaybackRate: float64(input.PlaybackRate),
+		Timestamp: input.Timestamp, Track: input.Track,
 	}
-}
-
-func formatRequest(input scrobbler.PlaybackReportRequest) string {
-	return fmt.Sprintf("state=%s user=%s track=%q artist=%q pos=%dms rate=%.1f player=%s",
-		input.State, input.Username, input.Track.Title, input.Track.Artist,
-		input.PositionMs, input.PlaybackRate, input.PlayerName)
-}
-
-func (p *discordPlugin) handlePlaying(input scrobbler.PlaybackReportRequest) error {
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("Setting presence for user %s, track: %s", input.Username, input.Track.Title))
-
-	user, err := findUser(input.Username)
-	if err != nil {
-		return err
+	if input.State == statePlaying {
+		report.ActivityName = resolveActivityName(input.Username, input.Track)
 	}
-
-	spotifyURL, artistSearchURL := resolveLinks(input.Username, input.Track, input.Timestamp)
-
-	rate := input.PlaybackRate
-	if rate <= 0 {
-		rate = 1.0
+	err := sendReport(input.Username, report)
+	if input.State == statePlaying {
+		tellNextSong(input.Username, input.Track.ID, input.Timestamp)
 	}
-
-	// Convert track-time position to wall-clock elapsed time
-	wallElapsedMs := int64(float64(input.PositionMs) / rate)
-	wallDurationMs := int64(float64(int64(input.Track.Duration)*1000) / rate)
-
-	ts := activityTimestamps{
-		Start: input.Timestamp*1000 - wallElapsedMs,
-		End:   input.Timestamp*1000 - wallElapsedMs + wallDurationMs,
-	}
-	assets := activityAssets{
-		LargeImage: getImageURL(input.Username, input.Track),
-		LargeText:  input.Track.Album,
-		LargeURL:   spotifyURL,
-	}
-
-	act := activity{
-		Application:       user.app.clientID,
-		Platform:          activityPlatform,
-		Name:              resolveActivityName(input.Username, input.Track),
-		Type:              activityTypeListening,
-		Details:           input.Track.Title,
-		DetailsURL:        spotifyURL,
-		State:             input.Track.Artist,
-		StateURL:          artistSearchURL,
-		StatusDisplayType: resolveStatusDisplayType(),
-		Timestamps:        ts,
-		Assets:            assets,
-		Buttons:           resolveButtons(input.Username, input.Timestamp, input.Track),
-	}
-
-	noteNavidromePlay(input.Username, input.Track)
-	err = showActivity(user, act)
-	tellNextSong(input.Username, input.Track.ID, input.Timestamp) // after: Discord should not wait for it
 	return err
 }
 
-// handleStopped clears the activity when playback pauses or stops. Discord shows a counting timer
-// on any activity without an end time, so a paused activity can't be displayed without one.
-func (p *discordPlugin) handleStopped(input scrobbler.PlaybackReportRequest) error {
-	if err := clearActivity(input.Username); err != nil {
-		return fmt.Errorf("failed to clear activity: %w", err)
+// sendReport posts the report to the share service, signed.
+func sendReport(user string, report playbackReport) error {
+	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	secret, _ := pdk.GetConfig(shareServiceSecretKey)
+	if baseURL == "" || secret == "" {
+		return fmt.Errorf("missing Share Service URL or secret in configuration")
 	}
-	return nil
+	body, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	sent := strconv.FormatInt(time.Now().Unix(), 10)
+	res, err := host.HTTPSend(host.HTTPRequest{
+		Method: "POST",
+		URL:    baseURL + "/presence/" + url.PathEscape(user),
+		Headers: map[string]string{
+			"Content-Type":         "application/json",
+			"X-Presence-Time":      sent,
+			"X-Presence-Signature": presenceSignature(secret, user, sent, body),
+		},
+		Body:      body,
+		TimeoutMs: reportTimeout,
+	})
+	return reportOutcome(res, err, baseURL)
+}
+
+func reportOutcome(res *host.HTTPResponse, err error, baseURL string) error {
+	switch {
+	case err != nil:
+		return fmt.Errorf("could not reach the share service: %w", err)
+	case res.StatusCode == 202 || res.StatusCode == 204:
+		return nil
+	case res.StatusCode == 409:
+		return fmt.Errorf("%s: sign in again at %s/discord/signin", res.Body, baseURL)
+	default:
+		return fmt.Errorf("the share service answered HTTP %d: %s", res.StatusCode, res.Body)
+	}
 }
 
 func resolveActivityName(user string, track scrobbler.TrackInfo) string {
-	activityNameOption, _ := pdk.GetConfig(activityNameKey)
-	switch activityNameOption {
+	option, _ := pdk.GetConfig(activityNameKey)
+	switch option {
 	case activityNameTrack:
 		return track.Title
 	case activityNameAlbum:
@@ -254,71 +139,36 @@ func resolveActivityName(user string, track scrobbler.TrackInfo) string {
 	case activityNameArtist:
 		return track.Artist
 	case activityNameCustom:
-		template, _ := pdk.GetConfig(activityNameTemplateKey)
-		if template != "" {
-			artists := track.Artist
-			if len(track.Artists) > 0 {
-				names := make([]string, len(track.Artists))
-				for i, a := range track.Artists {
-					names[i] = a.Name
-				}
-				artists = strings.Join(names, " • ")
-			}
-			r := strings.NewReplacer(
-				"{track}", track.Title,
-				"{artist}", track.Artist,
-				"{artists}", artists,
-				"{album}", track.Album,
-			)
-			return lookUpPlaceholders(r.Replace(template), user, track.ID)
-		}
+		return customActivityName(user, track)
 	}
-	return "Navidrome"
+	return ""
 }
 
-// resolveStatusDisplayType picks the activity line shown in the member list: the track title
-// line or, by default, the artist line.
-func resolveStatusDisplayType() int {
-	if option, _ := pdk.GetConfig(memberListKey); option == activityNameTrack {
-		return statusDisplayDetails
+// customActivityName fills in the configured template, or is "" (the service's default) without
+// one.
+func customActivityName(user string, track scrobbler.TrackInfo) string {
+	template, _ := pdk.GetConfig(activityNameTemplateKey)
+	if template == "" {
+		return ""
 	}
-	return statusDisplayState
+	r := strings.NewReplacer(
+		"{track}", track.Title,
+		"{artist}", track.Artist,
+		"{artists}", joinArtists(track),
+		"{album}", track.Album,
+	)
+	return lookUpPlaceholders(r.Replace(template), user, track.ID)
 }
 
-// resolveLinks returns the (track/album URL, artist URL) for the activity. When the
-// share service is configured, every clickable part opens the track's song page there, through a
-// link that works for 24 hours. Otherwise the Spotify links apply.
-func resolveLinks(username string, track scrobbler.TrackInfo, now int64) (string, string) {
-	if link := resolveShareLink(username, track, now); link != "" {
-		return link, link
+func joinArtists(track scrobbler.TrackInfo) string {
+	if len(track.Artists) == 0 {
+		return track.Artist
 	}
-	spotifyLinksOption, _ := pdk.GetConfig(spotifyLinksKey)
-	if spotifyLinksOption != "true" {
-		return "", ""
+	names := make([]string, len(track.Artists))
+	for i, a := range track.Artists {
+		names[i] = a.Name
 	}
-	return resolveSpotifyURL(track), spotifySearchURL(track.Artist)
-}
-
-// ============================================================================
-// Scheduler Callback Implementation
-// ============================================================================
-
-// OnCallback handles scheduler callbacks.
-func (p *discordPlugin) OnCallback(input scheduler.SchedulerCallbackRequest) error {
-	pdk.Log(pdk.LogDebug, fmt.Sprintf("Scheduler callback: id=%s, payload=%s, recurring=%v", input.ScheduleID, input.Payload, input.IsRecurring))
-
-	switch input.Payload {
-	case payloadKeepAlive:
-		return keepAlive(input.ScheduleID)
-	case payloadLastfmTick:
-		checkLastfm()
-	case payloadLastfmCheck:
-		return checkLastfmUser(strings.TrimPrefix(input.ScheduleID, lastfmEndCheckID))
-	default:
-		pdk.Log(pdk.LogWarn, fmt.Sprintf("Unknown scheduler callback payload: %s", input.Payload))
-	}
-
-	return nil
+	return strings.Join(names, " • ")
 }
 
 func main() {}

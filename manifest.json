@@ -2,57 +2,40 @@
   "$schema": "https://raw.githubusercontent.com/navidrome/navidrome/refs/heads/master/plugins/manifest-schema.json",
   "name": "Discord RPC Extra",
   "author": "Navidrome Team",
-  "version": "3.1.0",
-  "description": "Discord Rich Presence integration for Navidrome",
+  "version": "4.0.0",
+  "description": "Reports what Navidrome users play to the discord-rpc-sharing service, which shows it on Discord",
   "website": "https://github.com/quite-frasmotic/discord-rpc-extra",
   "permissions": {
     "users": {
-      "reason": "To process scrobbles on behalf of users"
+      "reason": "To report each user's playback"
     },
     "http": {
-      "reason": "To set activities through Discord's API and renew Discord sign-ins, Last.fm for what users play elsewhere, image uploads, ListenBrainz for track resolution, and the Share Service (any host, as its URL is configured) to tell listen along the next song",
+      "reason": "To report playback to the Share Service, at the URL configured",
       "requiredHosts": [
-        "discord.com",
-        "ws.audioscrobbler.com",
-        "uguu.se",
-        "labs.api.listenbrainz.org",
-        "coverartarchive.org",
         "*"
       ]
     },
     "cache": {
-      "reason": "To keep each user's Discord session and activity, what they play on Last.fm, and looked-up links and artwork"
-    },
-    "kvstore": {
-      "reason": "To keep each user's Discord sign-in, which Discord renews",
-      "maxSize": "100KB"
-    },
-    "scheduler": {
-      "reason": "To keep each user's Discord activity up while a track plays, and check Last.fm"
-    },
-    "artwork": {
-      "reason": "To get track artwork URLs for rich presence display"
+      "reason": "To keep file details, playlists and the next song sent, for a while"
     },
     "subsonicapi": {
-      "reason": "To fetch track artwork data for image hosting upload, file details and playlists for the activity name, and find Last.fm plays in the library"
+      "reason": "To read file details and playlists for the activity name, and the play queue for listen along"
     }
   },
   "config": {
     "schema": {
       "type": "object",
       "properties": {
-        "clientid": {
+        "shareserviceurl": {
           "type": "string",
-          "title": "Discord Application Client ID",
-          "description": "The Client ID of your Discord application, with the Discord Social SDK turned on. Create one at https://discord.com/developers/applications",
-          "minLength": 17,
-          "maxLength": 20,
-          "pattern": "^[0-9]+$"
+          "title": "Share Service URL",
+          "description": "Base URL of the discord-rpc-sharing service (see README.md), e.g. https://share.example.com. Users sign in to Discord at its /discord/signin page.",
+          "format": "uri"
         },
-        "clientsecret": {
+        "sharesecret": {
           "type": "string",
-          "title": "Discord Application Client Secret",
-          "description": "The application's client secret, from its OAuth2 page. Also give it to the Share Service as DISCORD_CLIENT_SECRET.",
+          "title": "Share Service Secret",
+          "description": "Signs what the plugin sends. Must match SHARE_SECRET of the discord-rpc-sharing service.",
           "minLength": 1
         },
         "activityname": {
@@ -80,117 +63,16 @@
           "description": "Comma-separated names of playlists never shown as {playlist}, such as one with all your songs in, e.g. All songs, Liked",
           "default": ""
         },
-        "memberlist": {
-          "type": "string",
-          "title": "Member List Display",
-          "description": "Choose which line of the activity Discord shows in the member list",
-          "enum": [
-            "Artist",
-            "Track"
-          ],
-          "default": "Artist"
-        },
-        "caaenabled": {
-          "type": "boolean",
-          "title": "Use artwork from Cover Art Archive (for MusicBrainz-tagged music)",
-          "description": "When enabled, attempts to fetch album artwork from the Cover Art Archive using MusicBrainz IDs. Takes priority over other artwork methods.",
-          "default": false
-        },
-        "uguuenabled": {
-          "type": "boolean",
-          "title": "Upload artwork to uguu.se (enable if Navidrome is not publicly accessible)",
-          "default": false
-        },
-        "shareserviceurl": {
-          "type": "string",
-          "title": "Share Service URL",
-          "description": "Base URL of the discord-rpc-sharing service (see README.md), e.g. https://share.example.com. When set (together with the secret), clicking any part of the activity opens a page that plays the track, valid for 24 hours. Takes priority over Spotify links.",
-          "format": "uri"
-        },
-        "sharesecret": {
-          "type": "string",
-          "title": "Share Service Secret",
-          "description": "Shared secret used to sign links. Must match SHARE_SECRET of the discord-rpc-sharing service."
-        },
-        "playbutton": {
-          "type": "boolean",
-          "title": "Show \"Play on Navidrome\" button",
-          "description": "Adds a button that opens the page playing the track (the same as clicking the activity). Needs the Share Service.",
-          "default": true
-        },
-        "playbuttonlabel": {
-          "type": "string",
-          "title": "Play button text",
-          "description": "What the play button says, up to 32 characters.",
-          "default": "Play on Navidrome",
-          "maxLength": 32
-        },
-        "listenalong": {
-          "type": "boolean",
-          "title": "Show \"Listen along\" button",
-          "description": "Adds a button to a page that plays what you are playing, in sync. Anyone who can see your activity can listen. Needs the Share Service.",
-          "default": false
-        },
         "listennext": {
           "type": "boolean",
           "title": "Pre-load the next song for listeners",
           "description": "Tells the Share Service the next song in your saved play queue, so listen along pages load it ahead and play it without a gap. Needs a player that saves its play queue to Navidrome (not the Navidrome web player).",
           "default": true
-        },
-        "spotifylinks": {
-          "type": "boolean",
-          "title": "Enable Spotify link-through",
-          "description": "When enabled, clicking the track title or album art in Discord opens the corresponding Spotify page. Ignored when a Share Service URL is set.",
-          "default": false
-        },
-        "lastfmapikey": {
-          "type": "string",
-          "title": "Last.fm API Key",
-          "description": "Shows what users with a Last.fm username play elsewhere, when Navidrome is not playing for them. Get a key at https://www.last.fm/api/account/create"
-        },
-        "lastfmactivityname": {
-          "type": "string",
-          "title": "Last.fm Activity Name",
-          "description": "Activity name for tracks played elsewhere, shown as \"Listening to ...\". Available placeholders: {track}, {artist}, {album}",
-          "default": "music on last.fm"
-        },
-        "users": {
-          "type": "array",
-          "title": "Discord Sign-ins",
-          "description": "Each Navidrome user's Discord sign-in. A user gets theirs by opening /discord/signin on the Share Service, e.g. https://share.example.com/discord/signin",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "properties": {
-              "username": {
-                "type": "string",
-                "title": "Navidrome Username",
-                "description": "The Navidrome username to show the activity of",
-                "minLength": 1
-              },
-              "signin": {
-                "type": "string",
-                "title": "Discord Sign-in",
-                "description": "What the Share Service's sign-in page gave the user (keep it secret!)",
-                "minLength": 1
-              },
-              "lastfm": {
-                "type": "string",
-                "title": "Last.fm Username",
-                "description": "Optional: also show what the user plays elsewhere, from their Last.fm now playing (needs the Last.fm API key)"
-              }
-            },
-            "required": [
-              "username",
-              "signin"
-            ]
-          }
         }
       },
       "required": [
-        "clientid",
-        "clientsecret",
-        "users"
+        "shareserviceurl",
+        "sharesecret"
       ]
     },
     "uiSchema": {
@@ -198,11 +80,11 @@
       "elements": [
         {
           "type": "Control",
-          "scope": "#/properties/clientid"
+          "scope": "#/properties/shareserviceurl"
         },
         {
           "type": "Control",
-          "scope": "#/properties/clientsecret",
+          "scope": "#/properties/sharesecret",
           "options": {
             "format": "password"
           }
@@ -242,114 +124,7 @@
         },
         {
           "type": "Control",
-          "scope": "#/properties/memberlist",
-          "options": {
-            "format": "radio"
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/caaenabled"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/uguuenabled"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/spotifylinks"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/shareserviceurl"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/sharesecret",
-          "options": {
-            "format": "password"
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/playbutton"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/playbuttonlabel",
-          "rule": {
-            "effect": "HIDE",
-            "condition": {
-              "scope": "#/properties/playbutton",
-              "schema": {
-                "const": false
-              }
-            }
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/listenalong"
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/listennext",
-          "rule": {
-            "effect": "SHOW",
-            "condition": {
-              "scope": "#/properties/listenalong",
-              "schema": {
-                "const": true
-              }
-            }
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/lastfmapikey",
-          "options": {
-            "format": "password"
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/lastfmactivityname",
-          "rule": {
-            "effect": "HIDE",
-            "condition": {
-              "scope": "#/properties/lastfmapikey",
-              "schema": {
-                "maxLength": 0
-              }
-            }
-          }
-        },
-        {
-          "type": "Control",
-          "scope": "#/properties/users",
-          "options": {
-            "elementLabelProp": "username",
-            "detail": {
-              "type": "HorizontalLayout",
-              "elements": [
-                {
-                  "type": "Control",
-                  "scope": "#/properties/username"
-                },
-                {
-                  "type": "Control",
-                  "scope": "#/properties/signin",
-                  "options": {
-                    "format": "password"
-                  }
-                },
-                {
-                  "type": "Control",
-                  "scope": "#/properties/lastfm"
-                }
-              ]
-            }
-          }
+          "scope": "#/properties/listennext"
         }
       ]
     }

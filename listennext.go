@@ -19,7 +19,7 @@ const (
 )
 
 // tellNextSong tells the share service which song follows trackID in the user's saved play queue,
-// when listen along and its pre-loading are on and the answer changed since it was last sent.
+// when pre-loading is on and the answer changed since it was last sent.
 func tellNextSong(user, trackID string, now int64) {
 	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
 	if baseURL == "" || !listenNextEnabled() {
@@ -36,18 +36,18 @@ func tellNextSong(user, trackID string, now int64) {
 	if link == "" {
 		return
 	}
-	res, err := host.HTTPSend(host.HTTPRequest{Method: "POST", URL: link, TimeoutMs: nextNoticeLimit})
+	res, err := host.HTTPSend(host.HTTPRequest{
+		Method: "POST", URL: link, TimeoutMs: nextNoticeLimit,
+	})
 	if err != nil || res.StatusCode != 204 {
-		pdk.Log(pdk.LogWarn, fmt.Sprintf("Could not tell the share service the next song: %v", describeFailure(res, err)))
+		pdk.Log(pdk.LogWarn, fmt.Sprintf("Could not tell the share service the next song: %v",
+			describeFailure(res, err)))
 		return
 	}
 	_ = host.CacheSetString(key, trackID+"\x00"+next, nextNoticeTTL)
 }
 
 func listenNextEnabled() bool {
-	if listen, _ := pdk.GetConfig(listenAlongKey); listen != "true" {
-		return false
-	}
 	preload, _ := pdk.GetConfig(listenNextKey)
 	return preload != "false"
 }
