@@ -37,7 +37,7 @@ func (c *subsonicClient) query(params url.Values) url.Values {
 	q.Set("t", hex.EncodeToString(token[:]))
 	q.Set("s", s)
 	q.Set("v", "1.16.1")
-	q.Set("c", "discord-rpc-sharing")
+	q.Set("c", "discord-rpc-extra")
 	q.Set("f", "json")
 	return q
 }

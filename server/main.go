@@ -1,4 +1,4 @@
-// discord-rpc-sharing shows what Navidrome users play as their Discord activity, as the plugin
+// discord-rpc-extra shows what Navidrome users play as their Discord activity, as the plugin
 // reports it (presenceapi.go) or Last.fm says (lastfmwatch.go), and serves the pages activities
 // link to: a song page for each track and a listen along page for each user, both valid for 24
 // hours, plus an HTTP API.
@@ -8,14 +8,13 @@
 //	NAVIDROME_URL         Navidrome URL reachable from this service, e.g. http://navidrome:4533
 //	NAVIDROME_USER        Navidrome account the service uses (must see the libraries)
 //	NAVIDROME_PASSWORD    its password
-//	SHARE_SECRET          secret shared with the plugin's "Share Service Secret" setting
+//	SHARE_SECRET          secret shared with the plugin's "Server Secret" setting
 //	LISTEN_ADDR           default :8080
 //	API_KEY               optional: turns on the HTTP API for Apple Shortcuts (api.go)
 //	SERVICE_URL           optional: this service's public URL, e.g. https://share.example.com;
 //	                      by default the API works it out from each request
 //	EMBED_MODE            how song page link previews offer the song: video (default; needs ffmpeg)
 //	                      or audio, as in fxdrome
-//	VIDEO_DIR             optional: where preview videos are kept, by default in the temp folder
 //	VIDEO_CACHE_MB        optional: how much space they may take, by default 2048
 //	SITE_NAME             optional: what the listen page calls its link to the song page
 //	NOTIFY_PREVIEW_READY  optional: true tells NOTIFY_WEBHOOK_URL when the video preview of a song
@@ -28,7 +27,6 @@
 //	                      optional: the Discord application activities are shown through, which
 //	                      turns on /discord/signin (signin.go); its OAuth2 redirects must include
 //	                      SERVICE_URL/discord/callback
-//	DATA_DIR              where users' Discord sign-ins are kept, by default ./data
 //	MEMBER_LIST           optional: which line of the activity the member list shows, artist
 //	                      (default) or track
 //	PLAY_BUTTON           optional: false leaves out the activity's button to the song page
@@ -38,6 +36,9 @@
 //	                      playing, once they give their Last.fm username after signing in
 //	LASTFM_ACTIVITY_NAME  optional: the activity name for those plays, by default
 //	                      "music on last.fm"; takes {track}, {artist} and {album}
+//
+// Users' Discord sign-ins are kept in ./data, and preview videos in ./data/cache (/data in the
+// image: mount a volume there).
 package main
 
 import (
@@ -53,6 +54,11 @@ import (
 	"strings"
 	"time"
 )
+
+// dataDir holds what the service keeps: sign-ins, and preview videos in videoDir.
+const dataDir = "data"
+
+var videoDir = filepath.Join(dataDir, "cache")
 
 func main() {
 	get := func(k string) string { return strings.TrimSpace(os.Getenv(k)) }
@@ -116,13 +122,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	users, err := openUsers(cmp.Or(get("DATA_DIR"), "data"))
+	users, err := openUsers(dataDir)
 	if err != nil {
-		log.Fatalf("DATA_DIR: %v", err)
-	}
-	videoDir := get("VIDEO_DIR")
-	if videoDir == "" {
-		videoDir = filepath.Join(os.TempDir(), "discord-rpc-sharing-videos")
+		log.Fatal(err)
 	}
 	var videoCache int64
 	if mb := get("VIDEO_CACHE_MB"); mb != "" {
@@ -170,7 +172,7 @@ func main() {
 	if discord.configured() && get("LASTFM_API_KEY") != "" {
 		go srv.watchLastfm(context.Background())
 	}
-	log.Printf("discord-rpc-sharing listening on %s (previews: %s)", addr, mode)
+	log.Printf("discord-rpc-extra listening on %s (previews: %s)", addr, mode)
 	log.Fatal((&http.Server{Addr: addr, Handler: srv, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
 }
 

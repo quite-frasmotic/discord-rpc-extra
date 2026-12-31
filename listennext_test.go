@@ -11,7 +11,7 @@ import (
 
 var _ = Describe("telling listen along the next song", func() {
 	const queue = `{"subsonic-response":{"status":"ok","playQueue":{"entry":[{"id":"t1"},{"id":"t2"},{"id":"t3"}]}}}`
-	// Same value as TestNextSignatureKnownAnswer in the share service: both sides must agree.
+	// Same value as TestNextSignatureKnownAnswer in the server: both sides must agree.
 	const notice = "https://s.example.com/listen/alice/next?current=t2&exp=s44we8&next=t3&sig=1a4cb6fc76d77a5f"
 
 	BeforeEach(func() {
@@ -20,8 +20,8 @@ var _ = Describe("telling listen along the next song", func() {
 		host.SubsonicAPIMock.ExpectedCalls, host.SubsonicAPIMock.Calls = nil, nil
 		host.HTTPMock.ExpectedCalls, host.HTTPMock.Calls = nil, nil
 		pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
-		pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return("https://s.example.com/", true)
-		pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("secret", true)
+		pdk.PDKMock.On("GetConfig", serverURLKey).Return("https://s.example.com/", true)
+		pdk.PDKMock.On("GetConfig", serverSecretKey).Return("secret", true)
 		host.SubsonicAPIMock.On("Call", "/getPlayQueue?u=alice").Return(queue, nil).Maybe()
 		host.CacheMock.On("SetString", mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	})

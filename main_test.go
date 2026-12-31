@@ -26,8 +26,8 @@ var _ = Describe("discordPlugin", func() {
 			m.ExpectedCalls, m.Calls = nil, nil
 		}
 		pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
-		pdk.PDKMock.On("GetConfig", shareServiceURLKey).Return(" https://share.example.com/ ", true)
-		pdk.PDKMock.On("GetConfig", shareServiceSecretKey).Return("secret", true)
+		pdk.PDKMock.On("GetConfig", serverURLKey).Return(" https://share.example.com/ ", true)
+		pdk.PDKMock.On("GetConfig", serverSecretKey).Return("secret", true)
 		pdk.PDKMock.On("GetConfig", listenNextKey).Return("false", true)
 	})
 
@@ -59,7 +59,7 @@ var _ = Describe("discordPlugin", func() {
 		return report
 	}
 
-	It("lets every user's plays through to the share service", func() {
+	It("lets every user's plays through to the server", func() {
 		Expect(plugin.IsAuthorized(scrobbler.IsAuthorizedRequest{Username: "anyone"})).To(BeTrue())
 	})
 
@@ -103,7 +103,7 @@ var _ = Describe("discordPlugin", func() {
 			ContainSubstring("https://share.example.com/discord/signin")))
 	})
 
-	It("reports the share service failing", func() {
+	It("reports the server failing", func() {
 		answerReports(502, "Discord did not take the activity")
 		Expect(plugin.PlaybackReport(request("stopped"))).To(MatchError(ContainSubstring("502")))
 	})

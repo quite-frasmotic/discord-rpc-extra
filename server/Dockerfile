@@ -4,11 +4,11 @@ COPY go.mod ./
 COPY *.go ./
 COPY fonts ./fonts
 COPY hdr ./hdr
-RUN CGO_ENABLED=0 go build -o /discord-rpc-sharing .
+RUN CGO_ENABLED=0 go build -o /discord-rpc-extra .
 
 # ffmpeg makes the videos for link previews (EMBED_MODE=video).
 FROM alpine:3
 RUN apk add --no-cache ffmpeg
-COPY --from=build /discord-rpc-sharing /discord-rpc-sharing
+COPY --from=build /discord-rpc-extra /discord-rpc-extra
 EXPOSE 8080
-ENTRYPOINT ["/discord-rpc-sharing"]
+ENTRYPOINT ["/discord-rpc-extra"]

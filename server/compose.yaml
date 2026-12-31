@@ -1,0 +1,11 @@
+services:
+  discord-rpc-extra:
+    container_name: discord-rpc-extra
+    image: ghcr.io/quite-frasmotic/discord-rpc-extra:latest
+    restart: unless-stopped
+    user: ${PUID?}:${PGID?}
+    ports:
+      - "8080:8080"
+    env_file: .env                           # settings: copy .env.example
+    volumes:
+      - ./data:/data                         # sign-ins, and preview videos in data/cache

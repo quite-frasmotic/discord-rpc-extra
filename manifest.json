@@ -3,14 +3,14 @@
   "name": "Discord RPC Extra",
   "author": "Navidrome Team",
   "version": "4.0.0",
-  "description": "Reports what Navidrome users play to the discord-rpc-sharing service, which shows it on Discord",
+  "description": "Reports what Navidrome users play to the discord-rpc-extra server, which shows it on Discord",
   "website": "https://github.com/quite-frasmotic/discord-rpc-extra",
   "permissions": {
     "users": {
       "reason": "To report each user's playback"
     },
     "http": {
-      "reason": "To report playback to the Share Service, at the URL configured",
+      "reason": "To report playback to the server, at the URL configured",
       "requiredHosts": [
         "*"
       ]
@@ -26,16 +26,16 @@
     "schema": {
       "type": "object",
       "properties": {
-        "shareserviceurl": {
+        "serverurl": {
           "type": "string",
-          "title": "Share Service URL",
-          "description": "Base URL of the discord-rpc-sharing service (see README.md), e.g. https://share.example.com. Users sign in to Discord at its /discord/signin page.",
+          "title": "Server URL",
+          "description": "Base URL of the discord-rpc-extra server (see README.md), e.g. https://share.example.com. Users sign in to Discord at its /discord/signin page.",
           "format": "uri"
         },
-        "sharesecret": {
+        "serversecret": {
           "type": "string",
-          "title": "Share Service Secret",
-          "description": "Signs what the plugin sends. Must match SHARE_SECRET of the discord-rpc-sharing service.",
+          "title": "Server Secret",
+          "description": "Signs what the plugin sends. Must match SHARE_SECRET of the discord-rpc-extra server.",
           "minLength": 1
         },
         "activityname": {
@@ -66,13 +66,13 @@
         "listennext": {
           "type": "boolean",
           "title": "Pre-load the next song for listeners",
-          "description": "Tells the Share Service the next song in your saved play queue, so listen along pages load it ahead and play it without a gap. Needs a player that saves its play queue to Navidrome (not the Navidrome web player).",
+          "description": "Tells the server the next song in your saved play queue, so listen along pages load it ahead and play it without a gap. Needs a player that saves its play queue to Navidrome (not the Navidrome web player).",
           "default": true
         }
       },
       "required": [
-        "shareserviceurl",
-        "sharesecret"
+        "serverurl",
+        "serversecret"
       ]
     },
     "uiSchema": {
@@ -80,11 +80,11 @@
       "elements": [
         {
           "type": "Control",
-          "scope": "#/properties/shareserviceurl"
+          "scope": "#/properties/serverurl"
         },
         {
           "type": "Control",
-          "scope": "#/properties/sharesecret",
+          "scope": "#/properties/serversecret",
           "options": {
             "format": "password"
           }

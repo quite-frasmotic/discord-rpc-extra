@@ -1,6 +1,6 @@
 package main
 
-// Requests to the share service are signed with the secret it shares with the plugin: an
+// Requests to the server are signed with the secret it shares with the plugin: an
 // HMAC-SHA256, cut to sigHexLen hex characters. The service computes the same (service.go).
 
 import (

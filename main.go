@@ -1,6 +1,6 @@
 // Discord Rich Presence Plugin for Navidrome
 //
-// This plugin reports what Navidrome users play to the share service (share-service/), which
+// This plugin reports what Navidrome users play to the server (server/), which
 // shows it as their Discord activity. The plugin works out what needs Navidrome as the user: the
 // activity name ({spec} and {playlist}, placeholders.go) and the next song for listen along
 // (listennext.go).
@@ -23,8 +23,8 @@ import (
 
 // Configuration keys
 const (
-	shareServiceURLKey      = "shareserviceurl"
-	shareServiceSecretKey   = "sharesecret"
+	serverURLKey            = "serverurl"
+	serverSecretKey         = "serversecret"
 	activityNameKey         = "activityname"
 	activityNameTemplateKey = "activitynametemplate"
 	excludedPlaylistsKey    = "excludedplaylists"
@@ -45,7 +45,7 @@ const (
 	reportTimeout = 20000 // ms
 )
 
-// playbackReport is what the share service is told of a user's playback (its presenceapi.go).
+// playbackReport is what the server is told of a user's playback (its presenceapi.go).
 type playbackReport struct {
 	State        string              `json:"state"`
 	PositionMs   int64               `json:"positionMs"`
@@ -61,7 +61,7 @@ func init() {
 	scrobbler.Register(&discordPlugin{})
 }
 
-// IsAuthorized lets every user's plays through: the share service shows only those of users who
+// IsAuthorized lets every user's plays through: the server shows only those of users who
 // signed in to Discord there.
 func (p *discordPlugin) IsAuthorized(_ scrobbler.IsAuthorizedRequest) (bool, error) {
 	return true, nil
@@ -73,7 +73,7 @@ func (p *discordPlugin) NowPlaying(_ scrobbler.NowPlayingRequest) error { return
 // Scrobble is a no-op: Discord has no use for finished plays.
 func (p *discordPlugin) Scrobble(_ scrobbler.ScrobbleRequest) error { return nil }
 
-// PlaybackReport tells the share service what the user is playing, or that they stopped.
+// PlaybackReport tells the server what the user is playing, or that they stopped.
 func (p *discordPlugin) PlaybackReport(input scrobbler.PlaybackReportRequest) error {
 	report := playbackReport{
 		State: input.State, PositionMs: input.PositionMs, PlaybackRate: float64(input.PlaybackRate),
@@ -89,13 +89,13 @@ func (p *discordPlugin) PlaybackReport(input scrobbler.PlaybackReportRequest) er
 	return err
 }
 
-// sendReport posts the report to the share service, signed.
+// sendReport posts the report to the server, signed.
 func sendReport(user string, report playbackReport) error {
-	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
+	baseURL, _ := pdk.GetConfig(serverURLKey)
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	secret, _ := pdk.GetConfig(shareServiceSecretKey)
+	secret, _ := pdk.GetConfig(serverSecretKey)
 	if baseURL == "" || secret == "" {
-		return fmt.Errorf("missing Share Service URL or secret in configuration")
+		return fmt.Errorf("missing Server URL or secret in configuration")
 	}
 	body, err := json.Marshal(report)
 	if err != nil {
@@ -119,13 +119,13 @@ func sendReport(user string, report playbackReport) error {
 func reportOutcome(res *host.HTTPResponse, err error, baseURL string) error {
 	switch {
 	case err != nil:
-		return fmt.Errorf("could not reach the share service: %w", err)
+		return fmt.Errorf("could not reach the server: %w", err)
 	case res.StatusCode == 202 || res.StatusCode == 204:
 		return nil
 	case res.StatusCode == 409:
 		return fmt.Errorf("%s: sign in again at %s/discord/signin", res.Body, baseURL)
 	default:
-		return fmt.Errorf("the share service answered HTTP %d: %s", res.StatusCode, res.Body)
+		return fmt.Errorf("the server answered HTTP %d: %s", res.StatusCode, res.Body)
 	}
 }
 

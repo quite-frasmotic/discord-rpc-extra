@@ -3,8 +3,8 @@
 Shows what you're playing on Navidrome as your Discord status, with song pages and listen along
 links. Based on [Navicord].
 
-Two parts work together: a small Navidrome plugin that reports playback, and a Go service in
-`share-service/` that signs users in to Discord, sets their activity with Discord's headless
+Two parts work together: a small Navidrome plugin that reports playback, and a Go server in
+`server/` that signs users in to Discord, sets their activity with Discord's headless
 sessions and serves the pages. No Discord login token is needed.
 
 ![Rich Presence][screenshot]
@@ -23,18 +23,18 @@ sessions and serves the pages. No Discord login token is needed.
 
 1. Create an application in the [Discord Developer Portal]:
    - Turn on the **Discord Social SDK** for it (its getting started form).
-   - Under **OAuth2**, add the redirect `<service URL>/discord/callback`.
+   - Under **OAuth2**, add the redirect `<server URL>/discord/callback`.
    - Copy its **Client ID** and **Client Secret**.
-2. Create a Navidrome account for the service that can see your libraries.
-3. Run `ghcr.io/quite-frasmotic/discord-rpc-sharing:latest` behind HTTPS (see
-   `share-service/compose.yaml` and `.env.example`), with the settings [below](#service-settings).
+2. Create a Navidrome account for the server that can see your libraries.
+3. Run `ghcr.io/quite-frasmotic/discord-rpc-extra:latest` behind HTTPS (see
+   `server/compose.yaml` and `.env.example`), with the settings [below](#server-settings).
 4. Download `discord-rpc-extra.ndp` from [Releases] into Navidrome's `plugins` folder. In
-   **Settings > Plugins > Discord RPC Extra**, enter the service's URL and secret, and enable it.
-5. Each user opens `<service URL>/discord/signin`, signs in with their Navidrome account and
+   **Settings > Plugins > Discord RPC Extra**, enter the server's URL and secret, and enable it.
+5. Each user opens `<server URL>/discord/signin`, signs in with their Navidrome account and
    allows the application. They can add their Last.fm username on the page that follows.
 6. In Discord, turn on **Activity Privacy > Display current activity as a status message**.
 
-The service renews sign-ins itself. If one stops working (for example, after the user removes the
+The server renews sign-ins itself. If one stops working (for example, after the user removes the
 application in Discord), Navidrome's log says so: the user signs in again.
 
 ### Custom activity name
@@ -61,17 +61,18 @@ nothing), and again as a track should end. The progress bar counts from when the
 ended, from the scrobbles. When the song is in the library, the activity links to it as a
 Navidrome play does, without listen along. Navidrome's own plays come first.
 
-## Service settings
+## Server settings
 
-The service keeps users' Discord sign-ins in `DATA_DIR`: mount a volume there. Links are signed
-with the shared secret and expire after 24 hours.
+The server keeps users' Discord sign-ins and preview videos in `/data`: mount a volume there, owned
+by `PUID`/`PGID` (`compose.yaml` runs as them). Links are signed with the shared secret and expire
+after 24 hours.
 
 Required settings:
 
 | Variable                | Value                                                             |
 |-------------------------|-------------------------------------------------------------------|
-| `NAVIDROME_URL`         | Navidrome as the service reaches it, e.g. `http://navidrome:4533` |
-| `NAVIDROME_USER`        | The service account                                               |
+| `NAVIDROME_URL`         | Navidrome as the server reaches it, e.g. `http://navidrome:4533`  |
+| `NAVIDROME_USER`        | The server's account                                              |
 | `NAVIDROME_PASSWORD`    | Its password                                                      |
 | `SHARE_SECRET`          | A long random string, also entered in the plugin                  |
 | `SERVICE_URL`           | Its public URL, for links in activities and the Discord sign-in   |
@@ -83,7 +84,6 @@ Optional settings:
 | Variable                  | Value                                                                |
 |---------------------------|----------------------------------------------------------------------|
 | `LISTEN_ADDR`             | Address to listen on, default `:8080`                                |
-| `DATA_DIR`                | Where sign-ins are kept, default `./data`                            |
 | `MEMBER_LIST`             | Line the member list shows: `artist` (default) or `track`            |
 | `PLAY_BUTTON`             | `false` leaves out the **Play on Navidrome** button                  |
 | `PLAY_BUTTON_LABEL`       | What that button says                                                |
@@ -92,7 +92,6 @@ Optional settings:
 | `LASTFM_ACTIVITY_NAME`    | Their activity name, default `music on last.fm`; takes `{track}` etc |
 | `API_KEY`                 | Turns on the HTTP API                                                |
 | `EMBED_MODE`              | `video` (default, needs ffmpeg) or `audio`                           |
-| `VIDEO_DIR`               | Where preview videos are kept; mount a volume to keep them           |
 | `VIDEO_CACHE_MB`          | Space for preview videos, default `2048`                             |
 | `VIDEO_WAIT_SECONDS`      | How long a preview waits for its video, default `4`                  |
 | `NOTIFY_WEBHOOK_URL`      | Discord webhook for listen along joins and reactions                 |
@@ -123,10 +122,10 @@ of URL**, then **Get Dictionary Value** `url` and **Share**.
 ```sh
 make test      # plugin tests
 make package   # builds discord-rpc-extra.ndp (TinyGo if installed, else Go)
-cd share-service && go test ./...
+cd server && go test ./...
 ```
 
-The preview glyph images are drawn by `share-service/fonts/preview-glyphs.py`, which needs Pillow.
+The preview glyph images are drawn by `server/fonts/preview-glyphs.py`, which needs Pillow.
 
 [Navicord]: https://github.com/logixism/navicord
 [Releases]: https://github.com/quite-frasmotic/discord-rpc-extra/releases

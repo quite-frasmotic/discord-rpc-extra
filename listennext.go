@@ -18,10 +18,10 @@ const (
 	nextNoticeLimit = 5000
 )
 
-// tellNextSong tells the share service which song follows trackID in the user's saved play queue,
+// tellNextSong tells the server which song follows trackID in the user's saved play queue,
 // when pre-loading is on and the answer changed since it was last sent.
 func tellNextSong(user, trackID string, now int64) {
-	baseURL, _ := pdk.GetConfig(shareServiceURLKey)
+	baseURL, _ := pdk.GetConfig(serverURLKey)
 	if baseURL == "" || !listenNextEnabled() {
 		return
 	}
@@ -31,7 +31,7 @@ func tellNextSong(user, trackID string, now int64) {
 	if sent == trackID+"\x00"+next || (sent == "" && next == "") {
 		return
 	}
-	secret, _ := pdk.GetConfig(shareServiceSecretKey)
+	secret, _ := pdk.GetConfig(serverSecretKey)
 	link := nextSongURL(baseURL, secret, user, trackID, next, now+nextNoticeTTL)
 	if link == "" {
 		return
@@ -40,7 +40,7 @@ func tellNextSong(user, trackID string, now int64) {
 		Method: "POST", URL: link, TimeoutMs: nextNoticeLimit,
 	})
 	if err != nil || res.StatusCode != 204 {
-		pdk.Log(pdk.LogWarn, fmt.Sprintf("Could not tell the share service the next song: %v",
+		pdk.Log(pdk.LogWarn, fmt.Sprintf("Could not tell the server the next song: %v",
 			describeFailure(res, err)))
 		return
 	}
