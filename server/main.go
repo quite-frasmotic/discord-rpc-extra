@@ -25,7 +25,7 @@
 //	                      optional: the pages' colours, as #rrggbb (theme.go)
 //	DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET
 //	                      optional: the Discord application activities are shown through, which
-//	                      turns on /discord/signin (signin.go); its OAuth2 redirects must include
+//	                      turns on /setup (signin.go); its OAuth2 redirects must include
 //	                      SERVICE_URL/discord/callback
 //	MEMBER_LIST           optional: which line of the activity the member list shows, artist
 //	                      (default) or track

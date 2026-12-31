@@ -30,7 +30,7 @@ sessions and serves the pages. No Discord login token is needed.
    `server/compose.yaml` and `.env.example`), with the settings [below](#server-settings).
 4. Download `discord-rpc-extra.ndp` from [Releases] into Navidrome's `plugins` folder. In
    **Settings > Plugins > Discord RPC Extra**, enter the server's URL and secret, and enable it.
-5. Each user opens `<server URL>/discord/signin`, signs in with their Navidrome account and
+5. Each user opens `<server URL>/setup`, signs in with their Navidrome account and
    allows the application. They can add their Last.fm username on the page that follows.
 6. In Discord, turn on **Activity Privacy > Display current activity as a status message**.
 

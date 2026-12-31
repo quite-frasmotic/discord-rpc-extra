@@ -16,7 +16,7 @@ import (
 )
 
 // The service shows each user's activity through Discord's headless sessions, which need the
-// user's consent through OAuth. /discord/signin asks for the user's Navidrome login, to know whose
+// user's consent through OAuth. /setup asks for the user's Navidrome login, to know whose
 // activity it is, then sends them to Discord to give it. /discord/callback swaps the code Discord
 // sends back for tokens, and keeps them for that user (store.go).
 
@@ -24,7 +24,7 @@ const (
 	discordAuthorizeURL = "https://discord.com/oauth2/authorize"
 	discordTokenURL     = "https://discord.com/api/v10/oauth2/token"
 	discordScope        = "sdk.social_layer_presence"
-	signinPath          = "/discord/signin"
+	signinPath          = "/setup"
 	signinCallbackPath  = "/discord/callback"
 	signinStatePrefix   = "signin:"
 	signinLifetime      = 10 * time.Minute

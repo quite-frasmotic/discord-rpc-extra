@@ -29,7 +29,7 @@
         "serverurl": {
           "type": "string",
           "title": "Server URL",
-          "description": "Base URL of the discord-rpc-extra server (see README.md), e.g. https://share.example.com. Users sign in to Discord at its /discord/signin page.",
+          "description": "Base URL of the discord-rpc-extra server (see README.md), e.g. https://share.example.com. Users sign in to Discord at its /setup page.",
           "format": "uri"
         },
         "serversecret": {

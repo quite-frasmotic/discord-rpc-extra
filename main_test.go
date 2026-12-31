@@ -100,7 +100,7 @@ var _ = Describe("discordPlugin", func() {
 		pdk.PDKMock.On("GetConfig", activityNameKey).Return("", false)
 		answerReports(409, "the Discord sign-in no longer works")
 		Expect(plugin.PlaybackReport(request("playing"))).To(MatchError(
-			ContainSubstring("https://share.example.com/discord/signin")))
+			ContainSubstring("https://share.example.com/setup")))
 	})
 
 	It("reports the server failing", func() {

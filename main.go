@@ -123,7 +123,7 @@ func reportOutcome(res *host.HTTPResponse, err error, baseURL string) error {
 	case res.StatusCode == 202 || res.StatusCode == 204:
 		return nil
 	case res.StatusCode == 409:
-		return fmt.Errorf("%s: sign in again at %s/discord/signin", res.Body, baseURL)
+		return fmt.Errorf("%s: sign in again at %s/setup", res.Body, baseURL)
 	default:
 		return fmt.Errorf("the server answered HTTP %d: %s", res.StatusCode, res.Body)
 	}
